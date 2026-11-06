@@ -8,8 +8,9 @@ Command-line tools for discovering and interacting with SPAN panels on your loca
 # 1. Discover panels on your network
 span-discover
 
-# 2. Set up credentials (waits for door switch press, then registers)
-span-auth setup --wait
+# 2. Set up credentials with the passphrase from the SPAN Home app
+span-auth setup -p YOUR_PASSPHRASE
+# On MAIN 32 you can instead wait for a door switch press: span-auth setup --wait
 
 # 3. Subscribe to panel state via MQTT
 span-mqtt-sub -t '@s/$state' -v
@@ -104,9 +105,9 @@ Manage credentials for SPAN panels. Credentials are stored in `~/.span-auth.json
 
 #### Setup credentials
 
-Three authentication methods are supported:
+Three authentication methods are supported. Methods 1 and 2 use proof of proximity, which is available on MAIN 32 only; on other SPAN Panel models, use Method 3.
 
-**Method 1: Door bypass with `--wait` (recommended)**
+**Method 1: Door bypass with `--wait`**
 
 Start the command first, then go press the door switch — no timing pressure:
 
@@ -134,7 +135,7 @@ span-auth setup -p YOUR_PASSPHRASE
 span-auth setup ab-1234-c5d67 -p YOUR_PASSPHRASE  # Specific panel
 ```
 
-#### About door bypass (proof-of-proximity)
+#### About door bypass (proof-of-proximity, MAIN 32)
 
 The panel's door switch is a magnetic reed switch. Opening the panel door counts as the first press, so from a closed door you only need **2 additional presses** to trigger proximity proof. When proximity is proven, the breaker-space LED strip flashes approximately twice to confirm.
 
@@ -263,8 +264,11 @@ export SPAN_CA_CERT_DIR=/path/to/ca-certs
    # Discover your panel
    span-discover
 
-   # Start the wait, then go press the door switch 3x:
-   span-auth setup --wait
+   # Set up credentials with the passphrase from the SPAN Home app:
+   span-auth setup -p YOUR_PASSPHRASE
+
+   # On MAIN 32 you can instead start the wait, then go press the door switch 3x:
+   # span-auth setup --wait
    ```
 
 2. **Daily use:**

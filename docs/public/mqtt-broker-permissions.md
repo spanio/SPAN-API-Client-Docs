@@ -27,10 +27,11 @@ ebus/5/<device-id>/<capability>/<property>/set
 
 For example:
 
-- `ebus/5/<circuit-uuid>/switch/relay/set`: open or close a circuit relay
-- `ebus/5/<circuit-uuid>/load-shed/priority/set`: set a circuit's load-shed priority
+- `ebus/5/<circuit-id>/switch/relay/set`: open or close a circuit relay
+- `ebus/5/<circuit-id>/load-shed/priority/set`: set a circuit's load-shed priority
 - `ebus/5/<panel-serial>/shed/asserted-islanding-state/set`: assert the islanding-state override
 - `ebus/5/<evse-id>/config/user-max-charge-current/set`: set the SPAN Drive charge-current ceiling
+- `ebus/5/<evse-id>/switch/lock-state/set`: lock or unlock the SPAN Drive, on models other than MAIN 32
 
 These are the only topics through which clients can control device behavior. The device processes the `/set` command and publishes the resulting state change on the corresponding property topic. (Only settable properties respond; the settable set is listed in the [MQTT Topic Reference](mqtt-topic-reference.md).)
 

@@ -1,12 +1,12 @@
 # SPAN Panel MQTT Topic Reference
 
-This document lists all MQTT topics exposed by the SPAN panel's eBus adapter via the Homie 5 convention, including data types, units, and read/write access.
+This document lists the MQTT topics exposed by the SPAN panel's eBus adapter via the Homie 5 convention, including data types, units, and read/write access. SPAN Panel models other than MAIN 32 declare additional properties and enum values; see the [r202639 CHANGELOG entry](../../CHANGELOG.md#release-202639) and [Schema Scope](../../README.md#schema-scope), and rely on each device's `$description` at runtime.
 
 SPAN API publishes a **parent device** (the panel) and a set of **child devices** (lugs, circuits, and commissioned DERs). Each device organizes its properties into **capability nodes**. See [SPAN Panel MQTT API Capabilities](mqtt-api-overview.md) for the capability-oriented overview.
 
-**Source:** `GET /api/v2/homie/schema` returns the superset of all device classes, capabilities, and property definitions. Individual panels expose a subset based on their hardware configuration and commissioned devices.
+**Source:** `GET /api/v2/homie/schema` returns every device class, capability, and property definition declared for the SPAN Panel's model. Individual panels expose a subset based on their hardware configuration and commissioned devices.
 
-**Firmware:** spanos3/r202633
+**Firmware:** spanos3/r202639
 **Homie version:** 5
 **Domain:** `ebus`
 **Data model version:** 1.0
@@ -36,9 +36,9 @@ The panel is the root (parent) device; its `$description` lists a `children` arr
 |---|---|---|
 | Panel (distribution-enclosure) | `<panel-serial>` | e.g. `nt-2143-c1akc` |
 | Lugs | `<panel-serial>-lugs-up`, `<panel-serial>-lugs-dn` | Upstream and downstream lugs |
-| Circuit | circuit UUID | e.g. `ac3dccda46a94b98878a227df6fed588` |
+| Circuit | A UUID on MAIN 32; on other SPAN Panel models, an opaque ID unique only within the panel | MAIN 32 example: `ac3dccda46a94b98878a227df6fed588` |
 | BESS | `<panel-serial>-<bess-serial>` | Proxied; serial normalized to lowercase |
-| PV | `<panel-serial>-<pv-identifier>` | Proxied |
+| PV | `<panel-serial>-<pv-identifier>` | Proxied; MAIN 32 only |
 | EVSE | `<panel-serial>-<evse-identifier>` | Proxied (SPAN Drive) |
 | MID | `<bess-id>-mid` (BESS-integrated) or `<panel-serial>-mid` (panel-integrated) | Microgrid Interconnect Device. SPAN Panel MAIN 32 always emits the BESS-integrated form; the panel-integrated `<panel-serial>-mid` form exists in the eBus data model but is not emitted by current SPAN hardware. |
 
@@ -79,12 +79,12 @@ Each capability node in a `$description` carries a `type` of the form `energy.eb
 
 The wiring relationship between a DER and the panel is published on the panel-side device that owns the connection point (a circuit or a lugs device) via the `connection` capability. To find what feeds a DER, scan the circuit and lugs children:
 
-- `connection/feeds-device-id == <der-id>`: the matching circuit feeds the DER. Only circuits publish this property; SPAN Panel does not populate `feeds-*` on either lugs device.
+- `connection/feeds-device-id == <der-id>`: the matching circuit feeds the DER. On MAIN 32, only circuits publish this property; on other SPAN Panel models, `<panel-serial>-lugs-dn` can also publish it.
 - `connection/fed-by-device-id == <der-id>`: the matching (upstream) lugs is fed by the DER (the common case for an upstream BESS).
 
 Mixed-load and unsurveyed circuits publish no `connection` records. The MID does not publish a `connection` record.
 
-Scan for **0, 1, or N** matches per DER class: this is the forward-compatible pattern, and the eBus data model permits N children of a class. SPAN firmware r202633 proxies at most **one** BESS, one PV, and one EVSE, so a scan today returns at most one per class; consumers should still be written to handle N. `connection` records are best-effort: a commissioned DER whose feeding circuit or lugs is not resolved may be published as a child with no `connection` record pointing at it, in which case its wiring position and panel-side link health are not derivable.
+Scan for **0, 1, or N** matches per DER class: this is the forward-compatible pattern, and the eBus data model permits N children of a class. In `r202639`, SPAN Panel proxies at most **one** BESS and one EVSE, and MAIN 32 publishes one `pv` device per commissioned inverter; consumers should still be written to handle N. `connection` records are best-effort: a commissioned DER whose feeding circuit or lugs is not resolved may be published as a child with no `connection` record pointing at it, in which case its wiring position and panel-side link health are not derivable.
 
 ---
 
@@ -108,7 +108,7 @@ Properties are **read-only** unless marked **SETTABLE**.
 | Property | Type | Unit | Access | Format / Description |
 |---|---|---|---|---|
 | `vendor-name` | string | - | read | Vendor name |
-| `model` | enum | - | read | `MAIN_16`, `MLO_24`, `MAIN_32`, `MAIN_40`, `MLO_48` |
+| `model` | enum | - | read | `MAIN_16`, `MLO_24`, `MAIN_32`, `MAIN_40`, `MLO_48`, `UNKNOWN` |
 | `serial-number` | string | - | read | Panel serial number |
 | `hardware-version` | string | - | read | Hardware revision |
 | `firmware-version` | string | - | read | Firmware version |
@@ -247,7 +247,7 @@ Both lugs devices publish the same `meter` property set, but only `active-power`
 
 ### `connection`
 
-Panel-side wiring facts. The lugs device class declares both the upstream (`fed-by-*`) and downstream (`feeds-*`) sides, but SPAN Panel populates only the upstream triplet, and only on `<panel-serial>-lugs-up`. The `feeds-*` triplet is declared and left unpublished on both lugs devices, and `<panel-serial>-lugs-dn` publishes no `connection` values at all. Do not treat the absence of a `feeds-*` value on the downstream lugs as evidence that nothing is wired there.
+Panel-side wiring facts. The lugs device class declares both the upstream (`fed-by-*`) and downstream (`feeds-*`) sides. On MAIN 32, SPAN Panel populates only the upstream triplet, and only on `<panel-serial>-lugs-up`; the `feeds-*` triplet is declared and left unpublished on both lugs devices, and `<panel-serial>-lugs-dn` publishes no `connection` values at all. On other SPAN Panel models, `<panel-serial>-lugs-dn` can publish the `feeds-*` triplet and `feeds-role`, and `<panel-serial>-lugs-up` can publish `service-rating` and `overcurrent-protection`. Do not treat the absence of a `feeds-*` value on the downstream lugs as evidence that nothing is wired there.
 
 | Property | Type | Unit | Access | Description |
 |---|---|---|---|---|
@@ -257,16 +257,16 @@ Panel-side wiring facts. The lugs device class declares both the upstream (`fed-
 | `feeds-device-id` | string | - | read | Device ID wired downstream of this lugs |
 | `feeds-device-type` | string | - | read | `$description.type` of the downstream device |
 | `feeds-device-status` | enum | - | read | Panel's view of link health to the downstream device: `OK`, `LOST`, `DEGRADED` |
-| `count` | integer | - | read | Number of physical units aggregated as the connected device. Declared in the schema but not published by SPAN Panel in this release, so no value ever appears on the topic. |
+| `count` | integer | - | read | Number of physical units aggregated as the connected device. Published only by SPAN Panel models other than MAIN 32. |
 
 ---
 
 ## Circuit
 
 **Device type:** `energy.ebus.device.circuit`
-**Device ID:** circuit UUID
+**Device ID:** opaque; see [Devices](#devices)
 
-Each circuit breaker space is a separate child device.
+Each circuit breaker space is a separate child device. On SPAN Panel models other than MAIN 32, each remote current transformer is also a child device of this class.
 
 ### `info`
 
@@ -280,7 +280,7 @@ Each circuit breaker space is a separate child device.
 | Property | Type | Unit | Access | Format / Description |
 |---|---|---|---|---|
 | `relay` | enum | - | **SETTABLE** | `UNKNOWN`, `OPEN`, `CLOSED`. Circuit relay state. Settable only when `relay-controllable = true`; otherwise the `$settable` attribute is `false`. |
-| `relay-requester` | enum | - | read | Actor that requested the current relay state: `UNKNOWN`, `NONE`, `LOAD_SHED`, `USER`, `PCS`, `CONFIGURATION`, `FAULT` (vendor-extendable via `$format`) |
+| `relay-requester` | enum | - | read | Actor that requested the current relay state: `UNKNOWN`, `NONE`, `LOAD_SHED`, `USER`, `PCS`, `CONFIGURATION`, `FAULT` (vendor-extendable via `$format`). Other SPAN Panel models do not use `CONFIGURATION` and add `CIRCUIT_SCHEDULER`, `CONTROL_MANAGER`, `MID_CONTROL_DER`, `MODBUS_CONTROL_REQUEST`, `NFT_RELAY_CONTROL`, and `BATTERY_SOLAR_MID_RELAY_CONTROL`. |
 | `relay-controllable` | boolean | - | read | Whether the relay can be commanded at all |
 
 ### `breaker`
@@ -299,7 +299,7 @@ Each circuit breaker space is a separate child device.
 | `imported-energy` | float | Wh | read | Cumulative energy imported |
 | `exported-energy` | float | Wh | read | Cumulative energy exported |
 
-**Circuit direction.** These follow the enclosure-frame convention: a normal load reads **negative** `active-power` and accumulates **`exported-energy`** (power delivered enclosure to circuit); a backfeeding circuit (for example a PV inverter on that breaker) reads positive `active-power` and accumulates `imported-energy`. The reference point is the enclosure busbar, not the branch load, which is the reverse of what the property names alone suggest. See [Power and Energy Conventions](power-and-energy-conventions.md).
+**Circuit direction.** These follow the enclosure-frame convention: a normal load reads **negative** `active-power` and accumulates **`exported-energy`** (power delivered enclosure to circuit); a backfeeding circuit (for example a PV inverter on that breaker) reads positive `active-power` and accumulates `imported-energy`. The reference point is the enclosure busbar, not the branch load, which is the reverse of what the property names alone suggest. A circuit whose `$description` does not declare `info/spaces` measures a conductor outside the panel, such as the service, and its `meter` is positive for power flowing into the panel (grid import); do not negate it as a load. See [Power and Energy Conventions](power-and-energy-conventions.md).
 
 ### `load-shed`
 
@@ -316,14 +316,14 @@ Each circuit breaker space is a separate child device.
 
 ### `connection`
 
-Circuits publish the downstream (`feeds-*`) side only. The `connection` capability node itself is declared on **every** circuit device, so its presence carries no information: it is the `feeds-*` property values that are populated only when the circuit is dedicated to a specifically-commissioned downstream DER. Test for a value, not for the node, when deciding whether a circuit feeds a known device. (The eBus data model treats an absent `connection` node as "topology unknown"; SPAN Panel does not use that signal, so absence of a value is what carries the meaning here.)
+Circuits publish the downstream (`feeds-*`) side only. The `connection` capability node itself is declared on **every** circuit device except a remote current transformer, so its presence carries no information: it is the `feeds-*` property values that are populated only when the circuit is dedicated to a specifically-commissioned downstream DER. Test for a value, not for the node, when deciding whether a circuit feeds a known device. (The eBus data model treats an absent `connection` node as "topology unknown"; SPAN Panel does not use that signal, so absence of a value is what carries the meaning here.)
 
 | Property | Type | Unit | Access | Description |
 |---|---|---|---|---|
 | `feeds-device-id` | string | - | read | Device ID wired downstream of this circuit |
 | `feeds-device-type` | string | - | read | `$description.type` of the downstream device |
 | `feeds-device-status` | enum | - | read | Panel's view of link health: `OK`, `LOST`, `DEGRADED` |
-| `count` | integer | - | read | Number of physical units aggregated as the connected device. Declared in the schema but not published by SPAN Panel in this release, so no value ever appears on the topic. |
+| `count` | integer | - | read | Number of physical units aggregated as the connected device. Published only by SPAN Panel models other than MAIN 32. |
 
 ---
 
@@ -368,7 +368,7 @@ Present when a battery system (for example a Tesla Powerwall) is commissioned. A
 
 ## Photovoltaic System (PV)
 
-**Device type:** `energy.ebus.device.pv`
+**Device type:** `energy.ebus.device.pv` (MAIN 32 only)
 **Device ID:** `<panel-serial>-<pv-identifier>` (proxied)
 
 Present when a solar PV system is commissioned.
@@ -406,7 +406,7 @@ Present when an EV charger (SPAN Drive) is commissioned.
 
 | Property | Type | Unit | Access | Format / Description |
 |---|---|---|---|---|
-| `lock-state` | enum | - | read | `UNLOCKED`, `LOCKED` |
+| `lock-state` | enum | - | read (settable on models other than MAIN 32) | `UNLOCKED`, `LOCKED` |
 
 ### `status`
 
@@ -415,6 +415,8 @@ Present when an EV charger (SPAN Drive) is commissioned.
 | `status` | enum | - | read | `AVAILABLE`, `PREPARING`, `CHARGING`, `UNAVAILABLE` |
 
 ### `meter`
+
+MAIN 32 only.
 
 | Property | Type | Unit | Access | Description |
 |---|---|---|---|---|
@@ -462,7 +464,7 @@ Manages the electrical boundary between the grid and the home during islanding. 
 
 ## Summary: Settable (Writable) Properties
 
-Exactly **4 properties** accept `/set` commands:
+These properties accept `/set` commands:
 
 | Device | Capability | Property | Values | Effect |
 |---|---|---|---|---|
@@ -470,14 +472,15 @@ Exactly **4 properties** accept `/set` commands:
 | Circuit | `load-shed` | `priority` | `OFF_GRID`, `SOC_THRESHOLD`, `NEVER` | Changes when a circuit sheds load during off-grid operation |
 | Panel | `shed` | `asserted-islanding-state` | `ON_GRID`, `OFF_GRID` | Consumer override of the sensed islanding-state, accepted only during MID/BESS comm loss (`NONE` is panel-authored and cannot be set) |
 | EVSE | `config` | `user-max-charge-current` | integer (A), 6 to `max-charge-current` | Sets the user charge-current ceiling; out-of-range values are clamped to the nearest bound, and non-integer payloads are discarded |
+| EVSE | `switch` | `lock-state` | `UNLOCKED`, `LOCKED` | Locks or unlocks the SPAN Drive, on models other than MAIN 32 |
 
 All other properties are read-only.
 
 ### Write Topic Examples
 
 ```
-ebus/5/<circuit-uuid>/switch/relay/set                 → "OPEN"
-ebus/5/<circuit-uuid>/load-shed/priority/set           → "NEVER"
+ebus/5/<circuit-id>/switch/relay/set                 → "OPEN"
+ebus/5/<circuit-id>/load-shed/priority/set           → "NEVER"
 ebus/5/<panel-serial>/shed/asserted-islanding-state/set → "ON_GRID"
 ebus/5/<evse-id>/config/user-max-charge-current/set    → "24"
 ```
@@ -496,4 +499,4 @@ All `imported-energy`, `exported-energy`, and `active-power` properties follow a
 GET /api/v2/homie/schema
 ```
 
-Returns the full superset of device classes, capabilities, and property definitions as JSON. No authentication required. The response includes `dataModelVersion` (`1.0`), `homieDomain` (`ebus`), `homieVersion` (`5`), `firmwareVersion`, the `deviceClasses` schema (device class to capability to property), and a `deviceClassesSchemaHash` for cache validation. Individual panels expose a subset of these device classes and capabilities based on hardware configuration and commissioned devices. The per-device `$description` topic provides the actual schema for each specific device.
+Returns every device class, capability, and property definition declared for this SPAN Panel's model as JSON. No authentication required. The response includes `dataModelVersion` (`1.0`), `homieDomain` (`ebus`), `homieVersion` (`5`), `firmwareVersion`, the `deviceClasses` schema (device class to capability to property), and a `deviceClassesSchemaHash` for cache validation. Individual panels expose a subset of these device classes and capabilities based on hardware configuration and commissioned devices. The per-device `$description` topic provides the actual schema for each specific device.

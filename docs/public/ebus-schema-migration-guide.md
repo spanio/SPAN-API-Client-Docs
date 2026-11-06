@@ -217,7 +217,7 @@ The `core` node is split into `info`, `door`, `status`, `meter`, `breaker`, and 
 | `<panel>/core/serial-number` | `<panel>/info/serial-number` | |
 | `<panel>/core/hardware-version` | `<panel>/info/hardware-version` | |
 | `<panel>/core/software-version` | `<panel>/info/firmware-version` | Renamed to `firmware-version` |
-| *(none)* | `<panel>/info/model` | Panel model enum: `MAIN_16`, `MLO_24`, `MAIN_32`, `MAIN_40`, `MLO_48` |
+| *(none)* | `<panel>/info/model` | Panel model enum: `MAIN_16`, `MLO_24`, `MAIN_32`, `MAIN_40`, `MLO_48`, `UNKNOWN` |
 | *(none)* | `<panel>/info/data-model-version` | eBus data-model version string (`1.0`); its presence is the schema discriminator (see Client Migration Strategy) |
 | `<panel>/core/door` | `<panel>/door/state` | Moved to the `door` capability; renamed to `state`; enum `UNKNOWN`, `OPEN`, `CLOSED` |
 | `<panel>/core/relay` | `<panel>/status/relay` | Enum `UNKNOWN`, `OPEN`, `CLOSED` |
@@ -279,7 +279,7 @@ Each circuit becomes its own device. Properties are split into `info`, `switch`,
 | `<panel>/<circuit>/sheddable` | **retired** | Redundant with `priority`. A consumer that wants the old `sheddable` semantic computes `load-shed/priority != NEVER && switch/relay-controllable`. |
 | `<panel>/<circuit>/never-backup` | **retired** | Expressed via the Homie `$settable` attribute on `load-shed/priority`: the panel publishes `$settable = !never-backup` (locked when the circuit was commissioned as never-backup). |
 | `<panel>/<circuit>/always-on` | **retired** | Expressed via `switch/relay-controllable`: the panel publishes `relay-controllable = !always-on`. |
-| *(new)* | `<circuit>/connection/feeds-device-id` (+ `-type`, `-status`) | Published when the circuit is dedicated to a specifically-commissioned downstream DER. See Capability Type Semantics for the full `connection` catalog. Mixed-load and unsurveyed circuits omit these properties. The capability also declares `count`, which SPAN Panel does not publish in this release. |
+| *(new)* | `<circuit>/connection/feeds-device-id` (+ `-type`, `-status`) | Published when the circuit is dedicated to a specifically-commissioned downstream DER. See Capability Type Semantics for the full `connection` catalog. Mixed-load and unsurveyed circuits omit these properties. The capability also declares `count`, which only SPAN Panel models other than MAIN 32 publish. |
 
 ### Worked Example: Per-Circuit Shed-Config Migration
 
@@ -301,7 +301,7 @@ The four flat mechanisms on each circuit (`shed-priority`, `sheddable`, `never-b
 
 ### Relay-Requester Enum Migration
 
-The `relay-requester` enum (`<circuit>/switch/relay-requester`, the source-attribution property) uses a canonical, vendor-neutral set: `UNKNOWN`, `NONE`, `LOAD_SHED`, `USER`, `PCS`, `CONFIGURATION`, `FAULT`. Per-value migration of any previously-published value:
+The `relay-requester` enum (`<circuit>/switch/relay-requester`, the source-attribution property) uses a canonical, vendor-neutral set: `UNKNOWN`, `NONE`, `LOAD_SHED`, `USER`, `PCS`, `CONFIGURATION`, `FAULT`. Other SPAN Panel models do not use `CONFIGURATION` and add `CIRCUIT_SCHEDULER`, `CONTROL_MANAGER`, `MID_CONTROL_DER`, `MODBUS_CONTROL_REQUEST`, `NFT_RELAY_CONTROL`, and `BATTERY_SOLAR_MID_RELAY_CONTROL`. Per-value migration of any previously-published value:
 
 | Flat value | v1.0 value | Note |
 |---|---|---|
@@ -512,10 +512,11 @@ The complete set of settable properties in v1.0:
 
 | Device | Capability | Property | Topic | Notes |
 |---|---|---|---|---|
-| Circuit | `switch` | `relay` | `ebus/5/<circuit-uuid>/switch/relay/set` | `$settable = true` only when `switch/relay-controllable = true` |
-| Circuit | `load-shed` | `priority` | `ebus/5/<circuit-uuid>/load-shed/priority/set` | Write `OFF_GRID`, `SOC_THRESHOLD`, or `NEVER`; a write of `UNKNOWN` is silently ignored. `$settable` is `false` on a circuit commissioned as never-backup |
+| Circuit | `switch` | `relay` | `ebus/5/<circuit-id>/switch/relay/set` | `$settable = true` only when `switch/relay-controllable = true` |
+| Circuit | `load-shed` | `priority` | `ebus/5/<circuit-id>/load-shed/priority/set` | Write `OFF_GRID`, `SOC_THRESHOLD`, or `NEVER`; a write of `UNKNOWN` is silently ignored. `$settable` is `false` on a circuit commissioned as never-backup |
 | Panel | `shed` | `asserted-islanding-state` | `ebus/5/<panel>/shed/asserted-islanding-state/set` | Write `ON_GRID` or `OFF_GRID` only, and only during MID or BESS comm loss; `NONE` is panel-authored; see Shed Controls |
 | EVSE | `config` | `user-max-charge-current` | `ebus/5/<evse-id>/config/user-max-charge-current/set` | Integer amps, from 6 (the J1772 minimum charge rate) up to `max-charge-current`. Out-of-range values are clamped to the nearest bound rather than rejected, and a non-integer payload is discarded |
+| EVSE | `switch` | `lock-state` | `ebus/5/<evse-id>/switch/lock-state/set` | Write `UNLOCKED` or `LOCKED`. Settable on models other than MAIN 32 |
 
 Everything else is read-only, including `<circuit>/info/name` (there is no circuit rename over eBus) and `<mid-id>/grid/grid-forming-entity` (it reflects physical electrical reality, not a user preference).
 
@@ -552,8 +553,8 @@ Capability types (for example `energy.ebus.capability.meter`) define a **semanti
 The `connection` capability is published on **circuits and lugs only**. Its property vocabulary is shared, but the published subset depends on the connection point:
 
 - A **circuit** publishes the downstream side only: `feeds-device-id`, `feeds-device-type`, and `feeds-device-status`.
-- A **lugs** device declares both sides, but SPAN Panel populates only the upstream side: `fed-by-device-id`, `fed-by-device-type`, and `fed-by-device-status`. The downstream `feeds-*` triplet is declared and left unpublished.
-- `count` is declared on both device classes and is not published by SPAN Panel in this release.
+- A **lugs** device declares both sides. On MAIN 32, SPAN Panel populates only the upstream side: `fed-by-device-id`, `fed-by-device-type`, and `fed-by-device-status`, and the downstream `feeds-*` triplet is declared and left unpublished. On other SPAN Panel models, downstream lugs can publish the `feeds-*` triplet and `feeds-role`.
+- `count` is declared on both device classes and published only by SPAN Panel models other than MAIN 32.
 
 The full property vocabulary:
 
@@ -565,13 +566,13 @@ The full property vocabulary:
 | `fed-by-device-id` | string | Homie device ID of the device wired upstream of this connection point. |
 | `fed-by-device-type` | string | `$description.type` of the upstream-connected device. |
 | `fed-by-device-status` | enum | Panel's view of communication-link health to the upstream device: `OK`, `LOST`, `DEGRADED`. |
-| `count` | integer | When the connected node aggregates multiple physical units (for example 4 microinverters reported as one PV device, or several battery packs reported as one BESS), how many. Not settable. Declared in the schema but not published by SPAN Panel in this release, so no value ever appears on the topic. |
+| `count` | integer | When the connected node aggregates multiple physical units (for example 4 microinverters reported as one PV device, or several battery packs reported as one BESS), how many. Not settable. Published only by SPAN Panel models other than MAIN 32. |
 
-SPAN Panel publishes `feeds-device-status` and `fed-by-device-status` as `OK` or `LOST` only: a `DEGRADED` or `UNKNOWN` battery `status/communication-state` appears as `LOST`. The status can be absent at startup, or before the panel identifies the circuit or lugs that connect to the battery, while `shed/asserted-islanding-state` writes are still accepted.
+On MAIN 32, SPAN Panel publishes `feeds-device-status` and `fed-by-device-status` as `OK` or `LOST` only: a `DEGRADED` or `UNKNOWN` battery `status/communication-state` appears as `LOST`. The status can be absent at startup, or before the panel identifies the circuit or lugs that connect to the battery, while `shed/asserted-islanding-state` writes are still accepted. On other SPAN Panel models, for a battery feed, the status mirrors the battery's `status/communication-state` as `OK`, `DEGRADED`, or `LOST`, and is absent while `communication-state` is `UNKNOWN`.
 
 The publishing device's `$description.type` (`energy.ebus.device.circuit` versus `energy.ebus.device.lugs`) carries the connection-point class (feeder circuit versus feedthrough or main lugs), so no separate enum is needed on the connection record itself.
 
-Worked example: a circuit feeds an Enphase microinverter array commissioned as a single PV device with ID `<panel>-iq7plus-72-x-us`. The circuit publishes `connection/feeds-device-id = "<panel>-iq7plus-72-x-us"` and `connection/feeds-device-type = "energy.ebus.device.pv"`. The four aggregated microinverters are what `count` is intended to report, but SPAN Panel does not publish `count` in this release, so a consumer cannot distinguish an aggregated PV child from a single one by that property. A circuit feeding a single Tesla Powerwall publishes the same two properties.
+Worked example: a circuit feeds an Enphase microinverter array commissioned as a single PV device with ID `<panel>-iq7plus-72-x-us`. The circuit publishes `connection/feeds-device-id = "<panel>-iq7plus-72-x-us"` and `connection/feeds-device-type = "energy.ebus.device.pv"`. The four aggregated microinverters are what `count` is intended to report, but MAIN 32 does not publish `count`, so a consumer cannot distinguish an aggregated PV child from a single one by that property. A circuit feeding a single Tesla Powerwall publishes the same two properties.
 
 ---
 
@@ -608,7 +609,7 @@ Device state semantics follow the [Homie 5 Specification](https://homieiot.githu
 
 **Retained messages:** all `$state`, `$description`, and property value topics are published as retained messages per the Homie 5 specification. On subscribe, the broker immediately delivers the last-known value for each topic, so a reconnecting client can rediscover the full topology and current state from retained messages alone.
 
-**ACLs:** a single authorized panel-client session can subscribe across the panel and all of its children (the panel-derived IDs, circuit UUIDs, and proxied DER IDs of the form `<proxier-id>-<proxied-identifier>`). No per-child authorization is required.
+**ACLs:** a single authorized panel-client session can subscribe across the panel and all of its children (the panel-derived IDs, circuit IDs, and proxied DER IDs of the form `<proxier-id>-<proxied-identifier>`). No per-child authorization is required.
 
 **Discovery flow (two rounds):**
 
@@ -627,7 +628,7 @@ The startup cost is a burst of retained messages, not a per-child round trip.
 | Lugs | `<panel-serial>-lugs-{up,dn}` | Yes | Yes | Yes (derived from panel serial) |
 | MID (BESS-integrated) | `<bess-id>-mid` | Yes | Yes | Yes (derived from the BESS device ID; changes only if the BESS serial changes) |
 | MID (panel-integrated) | `<panel-serial>-mid` | Yes | Yes | Yes (derived from panel serial) |
-| Circuit | `<circuit-uuid>` | Yes | Yes | TBD |
+| Circuit | `<circuit-uuid>` on MAIN 32; an opaque ID on other SPAN Panel models | Yes | Yes | TBD |
 | BESS (proxied) | `<proxier-id>-<bess-serial>` | Yes | Yes | Yes (both components stable) |
 | PV (proxied) | `<proxier-id>-<pv-identifier>` | Yes | Yes | Yes (both components stable) |
 | EVSE (proxied) | `<proxier-id>-<evse-identifier>` | Yes | Yes | Yes (both components stable) |

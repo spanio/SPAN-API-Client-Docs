@@ -30,7 +30,7 @@ http://192.168.1.100/login?passphrase=my%20secret%20passphrase
 When a `passphrase` query parameter is present, the dashboard automatically submits it to the existing registration endpoint:
 
 ```
-POST /api/v1/auth/register
+POST /api/v2/auth/register
 Content-Type: application/json
 
 {

@@ -7,10 +7,44 @@
           "name": "Vendor name",
           "datatype": "string"
         },
+        "name": {
+          "name": "User-assigned name for the site",
+          "datatype": "string"
+        },
+        "latitude": {
+          "name": "Site latitude (WGS84 decimal degrees, positive north)",
+          "datatype": "float",
+          "unit": "\u00b0"
+        },
+        "longitude": {
+          "name": "Site longitude (WGS84 decimal degrees, positive east)",
+          "datatype": "float",
+          "unit": "\u00b0"
+        },
+        "address-lines": {
+          "name": "Street address lines as recorded at commissioning",
+          "datatype": "string"
+        },
+        "locality": {
+          "name": "City or locality",
+          "datatype": "string"
+        },
+        "region": {
+          "name": "State, province or region",
+          "datatype": "string"
+        },
+        "country-code": {
+          "name": "Country or locale code as recorded at commissioning",
+          "datatype": "string"
+        },
+        "utility-meter-serial-number": {
+          "name": "Serial number of the utility meter serving the site",
+          "datatype": "string"
+        },
         "model": {
           "name": "Model",
           "datatype": "enum",
-          "format": "MAIN_16,MLO_24,MAIN_32,MAIN_40,MLO_48"
+          "format": "MAIN_16,MLO_24,MAIN_32,MAIN_40,MLO_48,UNKNOWN"
         },
         "serial-number": {
           "name": "Serial number",
@@ -78,6 +112,16 @@
           "name": "L2 voltage",
           "datatype": "float",
           "unit": "V"
+        },
+        "busbar-current": {
+          "name": "Estimated busbar current",
+          "datatype": "float",
+          "unit": "A"
+        },
+        "frequency": {
+          "name": "Line frequency",
+          "datatype": "float",
+          "unit": "Hz"
         }
       },
       "breaker": {
@@ -301,6 +345,26 @@
         "count": {
           "name": "Number of physical units aggregated up/downstream",
           "datatype": "integer"
+        },
+        "backed-up": {
+          "name": "Whether the downstream path is on the backup (island) side of a microgrid interconnect device",
+          "datatype": "enum",
+          "format": "BACKED_UP,NOT_BACKED_UP,UNKNOWN"
+        },
+        "feeds-role": {
+          "name": "Coarse role of a downstream node not published as its own eBus device",
+          "datatype": "enum",
+          "format": "LOADS,SUBPANEL,SOLAR,STORAGE,GENERATOR,MIXED,UNUSED"
+        },
+        "service-rating": {
+          "name": "Utility service rating (service size) at a service-entrance connection point",
+          "datatype": "integer",
+          "unit": "A"
+        },
+        "overcurrent-protection": {
+          "name": "Overcurrent-protection rating at a connection point that is not itself a breaker-protected circuit",
+          "datatype": "integer",
+          "unit": "A"
         }
       }
     },
@@ -313,6 +377,23 @@
         "spaces": {
           "name": "Physical panel position(s) the circuit occupies",
           "datatype": "string"
+        },
+        "tags": {
+          "name": "Load-type tags for the circuit",
+          "datatype": "string"
+        },
+        "locations": {
+          "name": "Where in the home the circuit serves",
+          "datatype": "string"
+        },
+        "dedicated": {
+          "name": "Commissioned as serving a single load",
+          "datatype": "boolean"
+        },
+        "nominal-voltage": {
+          "name": "Nominal circuit voltage",
+          "datatype": "float",
+          "unit": "V"
         }
       },
       "switch": {
@@ -325,11 +406,15 @@
         "relay-requester": {
           "name": "Actor requesting the relay state",
           "datatype": "enum",
-          "format": "UNKNOWN,NONE,LOAD_SHED,USER,PCS,CONFIGURATION,FAULT"
+          "format": "UNKNOWN,NONE,LOAD_SHED,USER,PCS,CONFIGURATION,FAULT,CIRCUIT_SCHEDULER,CONTROL_MANAGER,MID_CONTROL_DER,MODBUS_CONTROL_REQUEST,NFT_RELAY_CONTROL,BATTERY_SOLAR_MID_RELAY_CONTROL"
         },
         "relay-controllable": {
           "name": "Can the circuit's relay be commanded by the user?",
           "datatype": "boolean"
+        },
+        "shared-with-device-ids": {
+          "name": "Other circuits this relay also switches",
+          "datatype": "string"
         }
       },
       "breaker": {
@@ -342,6 +427,11 @@
           "name": "Number of breaker poles",
           "datatype": "integer",
           "format": "1:4:1"
+        },
+        "protection-functions": {
+          "name": "Protections this breaker provides",
+          "datatype": "enum",
+          "format": "OVERCURRENT,SHORT_CIRCUIT,GROUND_FAULT,ARC_FAULT"
         }
       },
       "meter": {
@@ -364,6 +454,10 @@
           "name": "Measured energy exported",
           "datatype": "float",
           "unit": "Wh"
+        },
+        "shared-with-device-ids": {
+          "name": "Other circuits this meter's hardware also measures",
+          "datatype": "string"
         }
       },
       "load-shed": {
@@ -401,6 +495,29 @@
         "count": {
           "name": "Number of physical units aggregated downstream (e.g. microinverters, packs)",
           "datatype": "integer"
+        },
+        "fed-by-device-id": {
+          "name": "Homie device-id of the device wired upstream of this circuit",
+          "datatype": "string"
+        },
+        "fed-by-device-type": {
+          "name": "Homie $type of the upstream device",
+          "datatype": "string"
+        },
+        "fed-by-device-status": {
+          "name": "Panel's view of comm health to the upstream device",
+          "datatype": "enum",
+          "format": "OK,LOST,DEGRADED"
+        },
+        "backed-up": {
+          "name": "Whether this circuit is on the backup (island) side of a microgrid interconnect device",
+          "datatype": "enum",
+          "format": "BACKED_UP,NOT_BACKED_UP,UNKNOWN"
+        },
+        "feeds-role": {
+          "name": "Coarse role of a downstream node not published as its own eBus device",
+          "datatype": "enum",
+          "format": "LOADS,SUBPANEL,SOLAR,STORAGE,GENERATOR,MIXED,UNUSED"
         }
       }
     },
@@ -511,7 +628,8 @@
         "lock-state": {
           "name": "Lock state",
           "datatype": "enum",
-          "format": "UNLOCKED,LOCKED"
+          "format": "UNLOCKED,LOCKED",
+          "settable": true
         }
       },
       "status": {

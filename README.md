@@ -2,7 +2,7 @@
 
 [SPAN](https://www.span.io/) provides SPAN API to enable software integrations between [SPAN Panel](https://www.span.io/panel) and other devices within the home for the personal, non-commercial use of the SPAN Panel owner or authorized user.
 
-SPAN API is initially available for [SPAN Panel MAIN 32](https://www.span.io/products/main-32) as a public beta release.
+SPAN API is a public beta, first released for [SPAN Panel MAIN 32](https://www.span.io/products/main-32). Starting with `r202639`, it is also available on SPAN Panel MAIN 40, MLO 48, MAIN 16, and MLO 24.
 
 > **Notice:** SPAN API is an optional, advanced integration interface for elective use by SPAN Panel owners, residential power users and developers, subject to the restrictions set forth in this GitHub repository, and is not required for normal SPAN Panel operation.
 >
@@ -186,12 +186,12 @@ The Homie/eBus topic structure follows the pattern:
 SPAN API publishes:
 
 - A **parent device**, the panel, whose device ID is the serial number of SPAN Panel.
-- A set of **child devices**: the panel's lugs, each circuit, and each commissioned integration (a SPAN Drive EV charger, a solar / PV system, or an energy storage system). Each child device has its own device ID, `$state`, and `$description`, and appears in its parent's `$description.children` array. Most children are parented by the panel; a commissioned energy storage system additionally publishes its **MID** (Microgrid Interconnect Device) as a child of the BESS (a grandchild of the panel), so the MID appears in the BESS's `children` array, not the panel's.
+- A set of **child devices**: the panel's lugs, each circuit, and each commissioned integration (a SPAN Drive EV charger, an energy storage system, or, on MAIN 32, a solar / PV system). Each child device has its own device ID, `$state`, and `$description`, and appears in its parent's `$description.children` array. Most children are parented by the panel; a commissioned energy storage system additionally publishes its **MID** (Microgrid Interconnect Device) as a child of the BESS (a grandchild of the panel), so the MID appears in the BESS's `children` array, not the panel's.
 - Properties on each device are grouped into **capability nodes** (for example `info`, `meter`, `switch`), and each capability node publishes a number of property IDs.
 
 See the [MQTT Topic Reference](docs/public/mqtt-topic-reference.md) for the full topic structure, device-ID forms, and per-property details.
 
-> **Note on Serial Number Naming:** The serial number of SPAN Panel appears in different naming conventions depending on context: `serialNumber` (camelCase) in JSON/REST responses, `serial-number` (kebab-case) in Homie property names, and `serial_number` (snake_case) in mDNS TXT records. These all refer to the same value (e.g., `ab-1234-c5d67`). This document uses `<serial>` as shorthand in topic patterns.
+> **Note on Serial Number Naming:** The serial number of SPAN Panel appears in different naming conventions depending on context: `serialNumber` (camelCase) in JSON/REST responses, `serial-number` (kebab-case) in Homie property names, and `serial_number` (snake_case) in mDNS TXT records. These all refer to the same value (e.g., `ab-1234-c5d67`). SPAN API reports the panel serial number in lowercase on every surface, including the MQTT topic base, the broker username, and mDNS. The same serial may appear in uppercase elsewhere, for example in SPAN product documentation; treat the two forms as the same serial. This document uses `<serial>` as shorthand in topic patterns.
 
 The Homie Convention requires a device to publish a schema specifying the device itself, its nodes, and each property of each node, as the value of the `$description` attribute, [this value is a well-defined JSON object](https://homieiot.github.io/specification/#device-attributes).
 
@@ -242,7 +242,7 @@ The panel publishes these child device classes:
 | `pv` | Photovoltaic / solar system |
 | `evse` | EV charger (SPAN Drive®) |
 
-Lugs and circuit are the panel's native child devices and are always present. The `bess`, `mid`, `pv`, and `evse` child devices appear based on commissioning and are **proxied**: the panel publishes their Homie representation on their behalf, from internal data sources, until the underlying device represents itself on eBus. See the [MQTT API Capabilities](docs/public/mqtt-api-overview.md) and [MQTT Topic Reference](docs/public/mqtt-topic-reference.md) for the full capability and property inventory.
+Lugs and circuit are the panel's native child devices and are always present. The `bess`, `mid`, `pv`, and `evse` child devices appear based on commissioning and are **proxied**: the panel publishes their Homie representation on their behalf, from internal data sources, until the underlying device represents itself on eBus. The `pv` device is published on MAIN 32 only. See the [MQTT API Capabilities](docs/public/mqtt-api-overview.md) and [MQTT Topic Reference](docs/public/mqtt-topic-reference.md) for the full capability and property inventory.
 
 ##### [SPAN Panel Properties](#span-panel-properties)
 
@@ -278,7 +278,7 @@ The SPAN Panel OpenAPI specification in JSON can be downloaded by the URL:
 http://span-{serial-number}.local/api/openapi.json
 ```
 
-Deprecated URLs `/api/v1/docs` and `/api/v1/openapi.json` redirect (301) to the version-neutral URLs above.
+On MAIN 32, deprecated URLs `/api/v1/docs` and `/api/v1/openapi.json` redirect (301) to the version-neutral URLs above.
 
 #### [Download CA Certificate Endpoint](#download-ca-certificate-endpoint)
 
@@ -354,7 +354,7 @@ The currently configured FQDN value can be obtained via the endpoint:
 
 #### [Homie Schema Endpoint](#homie-schema-endpoint)
 
-The `GET /api/v2/homie/schema` endpoint returns a JSON object containing the Homie property schema organized by device class and capability, along with versioning metadata. This provides client developers with a complete reference of all properties published by SPAN API, independent of the commissioning/configuration state of SPAN Panel, and without requiring an MQTT connection.
+The `GET /api/v2/homie/schema` endpoint returns a JSON object containing the Homie property schema organized by device class and capability, along with versioning metadata. It describes every property declared for this SPAN Panel's model, independent of the commissioning/configuration state of SPAN Panel, and without requiring an MQTT connection. See [Schema Scope](#schema-scope) for how it relates to the published schema and to `$description`.
 
 ```shell
 $ curl http://span-ab-1234-c5d67.local/api/v2/homie/schema | jq
@@ -395,9 +395,19 @@ $ curl http://span-ab-1234-c5d67.local/api/v2/homie/schema | jq
 | `deviceClasses` | object | Schema organized by device class and capability |
 | `deviceClassesSchemaHash` | string | SHA-256 hash of canonicalized `deviceClasses` object (first 16 hex chars) |
 
-The `deviceClassesSchemaHash` enables clients to detect schema changes across firmware versions without comparing the full `deviceClasses` object. The schema may remain unchanged across multiple firmware releases.
+The `deviceClassesSchemaHash` enables clients to detect schema changes without comparing the full `deviceClasses` object. The schema may remain unchanged across multiple firmware releases. SPAN Panels of different models can return different `deviceClasses` under the same `dataModelVersion`, so use `deviceClassesSchemaHash`, not `dataModelVersion`, as the cache key.
 
-This schema complements the `$description` attribute published on MQTT, providing the same property metadata in a format organized by device class and capability rather than by device instance.
+##### [Schema Scope](#schema-scope)
+
+SPAN API describes its properties at three levels, each a subset of the one before:
+
+| Source | Describes |
+| --- | --- |
+| [`specs/<release>/homie-schema.json`](specs/) in this repository | Every property any SPAN Panel model can publish in that release |
+| `GET /api/v2/homie/schema` on a SPAN Panel | Every property declared for that SPAN Panel's model, regardless of commissioning or configuration |
+| The `$description` attribute of each device on MQTT | The nodes and properties that device has now, given the SPAN Panel's current commissioning and configuration |
+
+The published schema is a union across SPAN Panel models: where models differ, an enum's `format` lists every model's values, and a property is marked settable if it is settable on any model. Write clients against the published schema so that they work with every SPAN Panel, and at runtime rely on `$description` for which devices, nodes, and properties are present and which properties are settable. A given SPAN Panel may never publish some properties or enum values in the published schema or in its own schema.
 
 #### [SPAN API v2 REST Endpoints Summary](#span-api-v2-rest-endpoints-summary)
 
@@ -417,7 +427,7 @@ All endpoints below are relative to `/api/v2`
 | DELETE | `/dns/fqdn` | Delete FQDN configuration | `accessToken`\*\* |
 | GET | `/homie/schema` | Get Homie property schema with versioning metadata | None |
 
-\* Requires `hopPassphrase` in request body, or proof-of-proximity (door switch pressed 3 times)
+\* Requires `hopPassphrase` in request body, or, on MAIN 32, proof-of-proximity (door switch pressed 3 times)
 
 \*\* Not every `accessToken` carries the same privileges. Registering with the correct `hopPassphrase` yields a full-privilege token; registering by proof-of-proximity alone, or by one-time password, yields a reduced-privilege token, and the endpoints marked here return `403 Forbidden` for it. There is no endpoint a reduced-privilege client can call to discover its own privilege level, so a `403` on one of these is the signal. The `auth/register` response includes the `hopPassphrase`, so a client that registered by proof-of-proximity can obtain a full-privilege token by registering a second time with that passphrase, under a client `name` that is not already registered. The `span-curl /api/v2/auth/clients` example below requires a full-privilege token.
 
@@ -521,9 +531,7 @@ After this date, all `/api/v1/*` paths will return `404 Not Found`.
 3. **Check deprecation headers** and log warnings for monitoring
 4. **Complete migration before sunset date** (2026-12-31)
 
-SPAN anticipates offering SPAN API for additional SPAN Panel models in the second half of 2026.
-
-Note that v1 REST endpoints are provided only on MAIN 32 during the deprecation period and will not be available on other SPAN Panel models.
+The v1 REST endpoints are provided only on MAIN 32 during the deprecation period; other SPAN Panel models serve only the v2 endpoints.
 
 ## [Obtaining SPAN API Authentication Credentials](#obtaining-span-api-authentication-credentials)
 
@@ -532,12 +540,12 @@ To recap:
 - SPAN API clients accessing authenticated REST endpoints **MUST** include an `accessToken` within the request; the `accessToken` is obtained via the [auth/register endpoint](#authentication-endpoint) which requires the `hopPassphrase` in the request body.
 - SPAN API clients connecting to the SPAN Panel eBus MQTT broker **MUST** authenticate with `ebusBrokerPassword`, which is obtained via the [auth/register endpoint](#authentication-endpoint), which itself requires the `hopPassphrase`.
 
-Therefore a SPAN API client must possess the `hopPassphrase` in order to authenticate; two methods of obtaining this credential are provided:
+Therefore a SPAN API client must possess the `hopPassphrase` in order to authenticate. Two methods of obtaining this credential are provided, and their support depends on the SPAN Panel model:
 
-1. Proof-of-proximity: When the SPAN Panel door switch is depressed three times in rapid succession, proximity is proven for approximately 15 minutes. During that interval a request to [auth/register](#authentication-endpoint) may omit the `hopPassphrase` from the request body, and the response received will contain the `hopPassphrase`, `ebusBrokerPassword`, and the `accessToken`. **The proof is single-use.** The first `auth/register` request that relies on it consumes it, whether or not that request succeeds, so a request that then fails for an unrelated reason (a client `name` that is already registered, for example) wastes the proof and requires pressing the door switch again. Choose a client `name` that is not already registered. Note that a token obtained this way is reduced-privilege (see the endpoint table above). `GET /api/v2/status` reports whether the window is currently open, via `proximityProven`, without consuming the proof. Note: opening the panel door counts as the first press (the door switch is a magnetic reed switch), so from a closed door only 2 additional presses are needed. The breaker-space LED strip flashes approximately twice to confirm proximity is proven.
+1. Proof-of-proximity (MAIN 32): When the SPAN Panel door switch is depressed three times in rapid succession, proximity is proven for approximately 15 minutes. During that interval a request to [auth/register](#authentication-endpoint) may omit the `hopPassphrase` from the request body, and the response received will contain the `hopPassphrase`, `ebusBrokerPassword`, and the `accessToken`. **The proof is single-use.** The first `auth/register` request that relies on it consumes it, whether or not that request succeeds, so a request that then fails for an unrelated reason (a client `name` that is already registered, for example) wastes the proof and requires pressing the door switch again. Choose a client `name` that is not already registered. Note that a token obtained this way is reduced-privilege (see the endpoint table above). `GET /api/v2/status` reports whether the window is currently open, via `proximityProven`, without consuming the proof. Note: opening the panel door counts as the first press (the door switch is a magnetic reed switch), so from a closed door only 2 additional presses are needed. The breaker-space LED strip flashes approximately twice to confirm proximity is proven. Proof-of-proximity is available on MAIN 32 only; on other SPAN Panel models `proximityProven` is always `false`.
 2. [SPAN Home mobile app](https://www.span.io/app) users can navigate to a page that provides the `hopPassphrase` of SPAN Panel.
 
-The [`span-auth`](https://github.com/spanio/SPAN-API-Client-Docs/blob/main/scripts/span-auth) script manages authentication credentials:
+The [`span-auth`](https://github.com/spanio/SPAN-API-Client-Docs/blob/main/scripts/span-auth) script manages authentication credentials. On MAIN 32, it can wait for proof-of-proximity:
 
 ```shell
 # Start the command, then go press the door switch 3 times:
@@ -559,7 +567,7 @@ Successfully configured 1 panel(s).
 Credentials saved to: /Users/you/.span-auth.json
 ```
 
-Alternatively, if you know the `hopPassphrase` of your SPAN Panel:
+Once you have obtained the `hopPassphrase` of your SPAN Panel:
 
 ```shell
 $ span-auth setup -p YOUR_PASSPHRASE
@@ -721,6 +729,8 @@ TXT Records:
   txtvers = 1
 ```
 
+MAIN 32 panels advertise the records in both examples above. Other SPAN Panel models advertise `versions = v2` and no `v1_path` or `v1_deprecated` records.
+
 #### [MQTTS Broker Advertisement](#mqtts-broker-advertisement)
 
 ```shell
@@ -798,6 +808,8 @@ TXT Records:
   txtvers = 1
 ```
 
+MAIN 32 panels advertise `model = MAIN_32` and `hardware_version` `1.2` or `2.0`. Other SPAN Panel models advertise no `model` record and `hardware_version` `3.0`.
+
 ##### [eBus Metadata Advertisement](#ebus-metadata-advertisement)
 
 ```shell
@@ -861,15 +873,15 @@ For more information about self-signed certificates, see [DigiCert's guide on se
 
 ### [Why is SPAN API offered initially on SPAN Panel MAIN 32?](#why-is-span-api-offered-initially-on-span-panel-main-32)
 
-SPAN Panel MAIN 32 included an internal API that, while never officially released, was discovered and adopted by the developer community. SPAN API development began by formally documenting that API (now designated as v1, deprecated), then designing and implementing the new MQTT/Homie interface along with v2 REST endpoints. This foundational work on MAIN 32 positions SPAN to offer SPAN API on newer Panel models in the second half of 2026.
+SPAN Panel MAIN 32 included an internal API that, while never officially released, was discovered and adopted by the developer community. SPAN API development began by formally documenting that API (now designated as v1, deprecated), then designing and implementing the new MQTT/Homie interface along with v2 REST endpoints. That work on MAIN 32 is the basis for SPAN API on other SPAN Panel models; see [Does SPAN API work on SPAN Panel models other than MAIN 32?](#does-span-api-work-on-span-panel-models-other-than-main-32).
 
 ### [When will the v1 REST endpoints be discontinued?](#when-will-the-v1-rest-endpoints-be-discontinued)
 
 The v1 REST endpoints are deprecated and will be removed on **December 31, 2026**. All v1 endpoints return HTTP headers indicating their deprecation status (see [Deprecation HTTP Headers](#deprecation-http-headers)). Developers **SHOULD** migrate to the MQTT/Homie interface for real-time SPAN Panel state and measurements, and use v2 REST endpoints for authentication and configuration. See [Migrating from v1 REST Endpoints](#migrating-from-v1-rest-endpoints) for details.
 
-### [Will SPAN API become available for SPAN Panel models other than MAIN 32?](#will-span-api-become-available-for-other-span-panel-models)
+### [Does SPAN API work on SPAN Panel models other than MAIN 32?](#does-span-api-work-on-span-panel-models-other-than-main-32)
 
-SPAN plans to provide SPAN API on newer SPAN Panel models (MAIN 40, MLO 48, MAIN 16, and MLO 24) in the second half of 2026. This timing is an estimate only and is not binding on SPAN.
+Yes. Starting with `r202639`, SPAN Panel firmware for MAIN 40, MLO 48, MAIN 16, and MLO 24 includes SPAN API: the MQTT/Homie interface, the v2 REST endpoints, and the SPAN API mDNS advertisements. The v1 REST endpoints are provided only on MAIN 32. A client authenticates with the SPAN Panel's `hopPassphrase`, which the SPAN Home app provides (see [Obtaining SPAN API Authentication Credentials](#obtaining-span-api-authentication-credentials)); proof-of-proximity is available on MAIN 32 only. `GET /api/v2/status` reports `hardwareVersion` `1.2` or `2.0` on MAIN 32 and `3.0` on other models. The differences between models are listed in the [CHANGELOG](CHANGELOG.md); see [Schema Scope](#schema-scope) for writing one client that works with every model.
 
 ### [Will the existing Home Assistant integration for SPAN be compatible with this new SPAN API?](#will-the-existing-home-assistant-integration-for-span-be-compatible-with-this-new-span-api)
 

@@ -4,7 +4,7 @@ The SPAN panel provides real-time data over MQTT using the Homie 5 convention. C
 
 SPAN API publishes a **parent device** (the panel) plus a set of **child devices** (lugs, circuits, and commissioned DERs). Each device organizes its properties into **capability nodes** (for example `info`, `meter`, `switch`). Identify a device by the `type` field in its `$description`; device IDs are opaque. See [SPAN Panel MQTT Topic Reference](mqtt-topic-reference.md) for exact topic paths and device-ID forms.
 
-This page catalogs what each device class exposes. A given panel publishes a subset based on its hardware and commissioned devices.
+This page catalogs what each device class exposes. A given panel publishes a subset based on its hardware and commissioned devices. Properties and enum values differ by SPAN Panel model; see the [r202639 CHANGELOG entry](../../CHANGELOG.md#release-202639) and [Schema Scope](../../README.md#schema-scope), and rely on each device's `$description` at runtime.
 
 ---
 
@@ -12,7 +12,7 @@ This page catalogs what each device class exposes. A given panel publishes a sub
 
 The vast majority of the API is **read-only**: the panel publishes property values; clients subscribe and receive updates.
 
-Only **4 properties** are writable:
+Only **4 properties** are writable on MAIN 32; other SPAN Panel models add EVSE `lock-state`:
 
 | Device | Capability | Property | What It Does |
 |---|---|---|---|
@@ -20,6 +20,7 @@ Only **4 properties** are writable:
 | Circuit | `load-shed` | `priority` | Configures when a circuit sheds load during off-grid operation (only where this property's `$settable` is `true`; it is `false` on circuits commissioned as never-backup) |
 | Panel | `shed` | `asserted-islanding-state` | Overrides the sensed islanding-state when the panel loses communication with the MID or BESS |
 | EVSE | `config` | `user-max-charge-current` | Sets the user charge-current ceiling for the SPAN Drive |
+| EVSE | `switch` | `lock-state` | Locks or unlocks the SPAN Drive, on models other than MAIN 32 |
 
 Everything else below is read-only observation.
 
@@ -32,7 +33,7 @@ Device type `energy.ebus.device.distribution-enclosure`. Panel identity, status,
 | Capability | Property | Type | Description |
 |---|---|---|---|
 | `info` | `vendor-name` | string | Vendor name |
-| `info` | `model` | enum | `MAIN_16`, `MLO_24`, `MAIN_32`, `MAIN_40`, `MLO_48` |
+| `info` | `model` | enum | `MAIN_16`, `MLO_24`, `MAIN_32`, `MAIN_40`, `MLO_48`, `UNKNOWN` |
 | `info` | `serial-number` | string | Panel serial number |
 | `info` | `hardware-version` | string | Hardware revision |
 | `info` | `firmware-version` | string | Firmware version |
@@ -84,18 +85,18 @@ Device type `energy.ebus.device.lugs`. Power and energy at the grid connection p
 | `meter` | `exported-energy` | float (Wh) | Cumulative exported energy |
 | `connection` | `fed-by-device-id` / `-type` / `-status` | string / string / enum | Upstream connection: device wired into this lugs, and the panel's view of its link health (`OK`, `LOST`, `DEGRADED`) |
 | `connection` | `feeds-device-id` / `-type` / `-status` | string / string / enum | Downstream connection: device fed by this lugs, and its link health |
-| `connection` | `count` | integer | Physical units aggregated as the connected device. Declared in the schema but not published by SPAN Panel in this release, so no value ever appears on the topic. |
+| `connection` | `count` | integer | Physical units aggregated as the connected device. Published only by SPAN Panel models other than MAIN 32. |
 
 ## Circuit
 
-Device type `energy.ebus.device.circuit`. One child device per circuit breaker space.
+Device type `energy.ebus.device.circuit`. One child device per circuit breaker space. On SPAN Panel models other than MAIN 32, each remote current transformer is also a child device of this class.
 
 | Capability | Property | Type | Description |
 |---|---|---|---|
 | `info` | `name` | string | User-assigned circuit name |
 | `info` | `spaces` | string | Physical panel position(s) the circuit occupies, comma-separated (e.g. `17,19`); with `breaker/poles` identifies every occupied slot |
 | `switch` | `relay` | enum | **WRITABLE** (when `relay-controllable` is true): `UNKNOWN`, `OPEN`, `CLOSED` |
-| `switch` | `relay-requester` | enum | Actor that requested the relay state: `UNKNOWN`, `NONE`, `LOAD_SHED`, `USER`, `PCS`, `CONFIGURATION`, `FAULT` |
+| `switch` | `relay-requester` | enum | Actor that requested the relay state: `UNKNOWN`, `NONE`, `LOAD_SHED`, `USER`, `PCS`, `CONFIGURATION`, `FAULT`. Other SPAN Panel models do not use `CONFIGURATION` and add `CIRCUIT_SCHEDULER`, `CONTROL_MANAGER`, `MID_CONTROL_DER`, `MODBUS_CONTROL_REQUEST`, `NFT_RELAY_CONTROL`, and `BATTERY_SOLAR_MID_RELAY_CONTROL`. |
 | `switch` | `relay-controllable` | boolean | Whether the relay can be commanded at all |
 | `breaker` | `rating` | integer (A) | Breaker rating |
 | `breaker` | `poles` | integer | Number of breaker poles |
@@ -107,7 +108,7 @@ Device type `energy.ebus.device.circuit`. One child device per circuit breaker s
 | `pcs` | `managed` | boolean | Managed by the Power Control System |
 | `pcs` | `priority` | integer | PCS priority ranking |
 | `connection` | `feeds-device-id` / `-type` / `-status` | string / string / enum | Present when the circuit is dedicated to a commissioned downstream DER |
-| `connection` | `count` | integer | Physical units aggregated as the connected device. Declared in the schema but not published by SPAN Panel in this release, so no value ever appears on the topic. |
+| `connection` | `count` | integer | Physical units aggregated as the connected device. Published only by SPAN Panel models other than MAIN 32. |
 
 ## Battery Energy Storage System (BESS)
 
@@ -128,7 +129,7 @@ Device type `energy.ebus.device.bess`. Present when a battery system is commissi
 
 ## Photovoltaic System (PV)
 
-Device type `energy.ebus.device.pv`. Present when a solar PV system is commissioned.
+Device type `energy.ebus.device.pv` (MAIN 32 only). Present when a solar PV system is commissioned.
 
 | Capability | Property | Type | Description |
 |---|---|---|---|
@@ -149,9 +150,9 @@ Device type `energy.ebus.device.evse`. Present when a SPAN Drive EV charger is c
 | `info` | `part-number` | string | Vendor orderable part / SKU code |
 | `info` | `serial-number` | string | Serial number |
 | `info` | `firmware-version` | string | Firmware version |
-| `switch` | `lock-state` | enum | `UNLOCKED`, `LOCKED` |
+| `switch` | `lock-state` | enum | `UNLOCKED`, `LOCKED`. **WRITABLE** on models other than MAIN 32 |
 | `status` | `status` | enum | `AVAILABLE`, `PREPARING`, `CHARGING`, `UNAVAILABLE` |
-| `meter` | `advertised-current` | float (A) | Current advertised to the EV |
+| `meter` | `advertised-current` | float (A) | Current advertised to the EV (MAIN 32 only) |
 | `config` | `max-charge-current` | integer (A) | Installer-configured maximum charge current |
 | `config` | `user-max-charge-current` | integer (A) | **WRITABLE.** User charge-current ceiling, from 6 A (the J1772 minimum charge rate) up to `max-charge-current`. Out-of-range values are clamped to the nearest bound rather than rejected, and a non-integer payload is discarded |
 

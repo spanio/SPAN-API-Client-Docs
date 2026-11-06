@@ -30,8 +30,11 @@ The panel measures energy crossing several distinct boundaries. Each is exposed 
 | Upstream lugs (`<panel>-lugs-up`) | Grid → panel (utility delivering energy to the home) | Panel → grid (home exporting energy to the utility) |
 | Downstream lugs (`<panel>-lugs-dn`) | Panel → sub-panel (feedthrough delivery to the sub-panel) | Sub-panel → panel (feedthrough backfeed into the main panel) |
 | Circuit (per child device) | Circuit → panel (backfeed, e.g. a PV inverter on that breaker) | Panel → circuit (normal load consumption) |
+| Circuit that does not declare `info/spaces` (a conductor outside the panel, such as the service) | Into the panel (for the service, the utility delivering energy to the home) | Out of the panel (for the service, the home exporting energy to the utility) |
 
 The downstream lugs are the one `meter` context whose sign runs the other way: `<panel>-lugs-dn` reports positive `active-power` when the panel is *delivering* power out to the sub-panel, not when the sub-panel backfeeds into the panel.
+
+A circuit child of the panel whose `$description` does not declare `info/spaces` measures a conductor outside the panel, for example a current transformer on the service conductor. Identify these by the declaration, not by the value: a circuit that declares `info/spaces` is a branch circuit even when that property has no value. The `meter` of a circuit that does not declare `info/spaces` applies the enclosure frame to a feed: positive `active-power` is power flowing into the panel (grid import), and `imported-energy` grows on import. A client that negates every circuit so that loads read positive must not negate these. This rule describes SPAN Panel; in the eBus specification, `info/spaces` is optional.
 
 On the BESS child device, `meter/active-power` uses the battery's own frame: it is **positive while the battery is discharging** (power flowing out of the battery) and negative while it is charging. It is the negative of the panel's `power-flows/battery` property.
 
