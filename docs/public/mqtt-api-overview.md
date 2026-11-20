@@ -4,7 +4,7 @@ The SPAN panel provides real-time data over MQTT using the Homie 5 convention. C
 
 SPAN API publishes a **parent device** (the panel) plus a set of **child devices** (lugs, circuits, and commissioned DERs). Each device organizes its properties into **capability nodes** (for example `info`, `meter`, `switch`). Identify a device by the `type` field in its `$description`; device IDs are opaque. See [SPAN Panel MQTT Topic Reference](mqtt-topic-reference.md) for exact topic paths and device-ID forms.
 
-This page catalogs what each device class exposes. A given panel publishes a subset based on its hardware and commissioned devices. Properties and enum values differ by SPAN Panel model; see the [r202639 CHANGELOG entry](../../CHANGELOG.md#release-202639) and [Schema Scope](../../README.md#schema-scope), and rely on each device's `$description` at runtime.
+This page catalogs what each device class exposes. A given panel publishes a subset based on its hardware and commissioned devices. Properties and enum values differ by SPAN Panel model; see the [r202639](../../CHANGELOG.md#release-202639) and [r202645](../../CHANGELOG.md#release-202645) CHANGELOG entries and [Schema Scope](../../README.md#schema-scope), and rely on each device's `$description` at runtime.
 
 ---
 
@@ -109,6 +109,7 @@ Device type `energy.ebus.device.circuit`. One child device per circuit breaker s
 | `pcs` | `priority` | integer | PCS priority ranking |
 | `connection` | `feeds-device-id` / `-type` / `-status` | string / string / enum | Present when the circuit is dedicated to a commissioned downstream DER |
 | `connection` | `count` | integer | Physical units aggregated as the connected device. Published only by SPAN Panel models other than MAIN 32. |
+| `connection` | `connection-point` | enum | `BRANCH` on a circuit the panel hosts, `MONITORED` on a remote current transformer. Published only by SPAN Panel models other than MAIN 32, starting with `r202645`. |
 
 ## Battery Energy Storage System (BESS)
 
@@ -129,7 +130,7 @@ Device type `energy.ebus.device.bess`. Present when a battery system is commissi
 
 ## Photovoltaic System (PV)
 
-Device type `energy.ebus.device.pv` (MAIN 32 only). Present when a solar PV system is commissioned.
+Device type `energy.ebus.device.pv` (MAIN 32 only). Present when a solar PV system is commissioned or, starting with `r202645`, when a hybrid battery system with a PV array has no separately commissioned inverter.
 
 | Capability | Property | Type | Description |
 |---|---|---|---|
@@ -154,7 +155,7 @@ Device type `energy.ebus.device.evse`. Present when a SPAN Drive EV charger is c
 | `status` | `status` | enum | `AVAILABLE`, `PREPARING`, `CHARGING`, `UNAVAILABLE` |
 | `meter` | `advertised-current` | float (A) | Current advertised to the EV (MAIN 32 only) |
 | `config` | `max-charge-current` | integer (A) | Installer-configured maximum charge current |
-| `config` | `user-max-charge-current` | integer (A) | **WRITABLE.** User charge-current ceiling, from 6 A (the J1772 minimum charge rate) up to `max-charge-current`. Out-of-range values are clamped to the nearest bound rather than rejected, and a non-integer payload is discarded |
+| `config` | `user-max-charge-current` | integer (A) | **WRITABLE.** User charge-current ceiling, from 6 A (the J1772 minimum charge rate) up to `max-charge-current`. Starting with `r202645`, an out-of-range value is ignored; on `r202639`, it is clamped to the nearest bound. A non-integer payload is discarded |
 
 ## Microgrid Interconnect Device (MID)
 

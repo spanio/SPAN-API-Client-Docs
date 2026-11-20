@@ -1,12 +1,12 @@
 # SPAN Panel MQTT Topic Reference
 
-This document lists the MQTT topics exposed by the SPAN panel's eBus adapter via the Homie 5 convention, including data types, units, and read/write access. SPAN Panel models other than MAIN 32 declare additional properties and enum values; see the [r202639 CHANGELOG entry](../../CHANGELOG.md#release-202639) and [Schema Scope](../../README.md#schema-scope), and rely on each device's `$description` at runtime.
+This document lists the MQTT topics exposed by the SPAN panel's eBus adapter via the Homie 5 convention, including data types, units, and read/write access. SPAN Panel models other than MAIN 32 declare additional properties and enum values; see the [r202639](../../CHANGELOG.md#release-202639) and [r202645](../../CHANGELOG.md#release-202645) CHANGELOG entries and [Schema Scope](../../README.md#schema-scope), and rely on each device's `$description` at runtime.
 
 SPAN API publishes a **parent device** (the panel) and a set of **child devices** (lugs, circuits, and commissioned DERs). Each device organizes its properties into **capability nodes**. See [SPAN Panel MQTT API Capabilities](mqtt-api-overview.md) for the capability-oriented overview.
 
 **Source:** `GET /api/v2/homie/schema` returns every device class, capability, and property definition declared for the SPAN Panel's model. Individual panels expose a subset based on their hardware configuration and commissioned devices.
 
-**Firmware:** spanos3/r202639
+**Firmware:** spanos3/r202639, spanos3/r202645
 **Homie version:** 5
 **Domain:** `ebus`
 **Data model version:** 1.0
@@ -34,15 +34,15 @@ The panel is the root (parent) device; its `$description` lists a `children` arr
 
 | Device class | Device ID form | Notes |
 |---|---|---|
-| Panel (distribution-enclosure) | `<panel-serial>` | e.g. `nt-2143-c1akc` |
-| Lugs | `<panel-serial>-lugs-up`, `<panel-serial>-lugs-dn` | Upstream and downstream lugs |
-| Circuit | A UUID on MAIN 32; on other SPAN Panel models, an opaque ID unique only within the panel | MAIN 32 example: `ac3dccda46a94b98878a227df6fed588` |
-| BESS | `<panel-serial>-<bess-serial>` | Proxied; serial normalized to lowercase |
-| PV | `<panel-serial>-<pv-identifier>` | Proxied; MAIN 32 only |
+| Panel (distribution-enclosure) | `<panel-serial>` | e.g. `ab-1234-c5d67` |
+| Lugs | `<panel-serial>-lugs-up`, `<panel-serial>-lugs-dn` on MAIN 32, and on other SPAN Panel models on `r202639`; an opaque ID on other SPAN Panel models starting with `r202645` | Upstream and downstream lugs. Identify them by `$description` `type` and `info/direction`. |
+| Circuit | A UUID on MAIN 32; on other SPAN Panel models, an opaque ID, unique only within the panel on `r202639` and unique across panels starting with `r202645` | MAIN 32 example: `0f1e2d3c4b5a49788796a5b4c3d2e1f0` |
+| BESS | `<panel-serial>-<bess-serial>` | Proxied; serial normalized to lowercase. Starting with `r202645`, on MAIN 32, a battery system commissioned with no serial number uses the serial on its scanned label, or publishes as `<panel-serial>-bess` when the label has none; if a serial is added later, the ID changes when SPAN API next restarts. |
+| PV | `<panel-serial>-<pv-identifier>` | Proxied; MAIN 32 only. Starting with `r202645`, a hybrid battery system with no separately commissioned inverter publishes its PV array as `<panel-serial>-<model>-hybrid`. |
 | EVSE | `<panel-serial>-<evse-identifier>` | Proxied (SPAN Drive) |
 | MID | `<bess-id>-mid` (BESS-integrated) or `<panel-serial>-mid` (panel-integrated) | Microgrid Interconnect Device. SPAN Panel MAIN 32 always emits the BESS-integrated form; the panel-integrated `<panel-serial>-mid` form exists in the eBus data model but is not emitted by current SPAN hardware. |
 
-**Device IDs are opaque.** Classify a device by the `type` field in its `$description`, not by parsing the ID. Vendor serials can contain hyphens, so a device ID cannot be reliably split on `-`.
+**Device IDs are opaque.** Classify a device by the `type` field in its `$description`, not by parsing the ID. Vendor serials can contain hyphens, so a device ID cannot be reliably split on `-`. On SPAN Panel models other than MAIN 32, circuit, remote current transformer, and lugs device IDs change at the upgrade from `r202639` to `r202645`, so read them from the panel's `children` array after an upgrade.
 
 ### Device-Level Topics
 
@@ -79,12 +79,12 @@ Each capability node in a `$description` carries a `type` of the form `energy.eb
 
 The wiring relationship between a DER and the panel is published on the panel-side device that owns the connection point (a circuit or a lugs device) via the `connection` capability. To find what feeds a DER, scan the circuit and lugs children:
 
-- `connection/feeds-device-id == <der-id>`: the matching circuit feeds the DER. On MAIN 32, only circuits publish this property; on other SPAN Panel models, `<panel-serial>-lugs-dn` can also publish it.
+- `connection/feeds-device-id == <der-id>`: the matching circuit feeds the DER. On MAIN 32, only circuits publish this property; on other SPAN Panel models, the downstream lugs can also publish it.
 - `connection/fed-by-device-id == <der-id>`: the matching (upstream) lugs is fed by the DER (the common case for an upstream BESS).
 
-Mixed-load and unsurveyed circuits publish no `connection` records. The MID does not publish a `connection` record.
+Mixed-load and unsurveyed circuits publish no `feeds-*` values. The MID does not publish a `connection` record.
 
-Scan for **0, 1, or N** matches per DER class: this is the forward-compatible pattern, and the eBus data model permits N children of a class. In `r202639`, SPAN Panel proxies at most **one** BESS and one EVSE, and MAIN 32 publishes one `pv` device per commissioned inverter; consumers should still be written to handle N. `connection` records are best-effort: a commissioned DER whose feeding circuit or lugs is not resolved may be published as a child with no `connection` record pointing at it, in which case its wiring position and panel-side link health are not derivable.
+Scan for **0, 1, or N** matches per DER class: this is the forward-compatible pattern, and the eBus data model permits N children of a class. SPAN Panel proxies at most **one** BESS and one EVSE, and MAIN 32 publishes one `pv` device per commissioned inverter or, starting with `r202645`, one for the PV array of a hybrid battery system with no commissioned inverter; consumers should still be written to handle N. `connection` records are best-effort: a commissioned DER whose feeding circuit or lugs is not resolved may be published as a child with no `connection` record pointing at it, in which case its wiring position and panel-side link health are not derivable.
 
 ---
 
@@ -221,13 +221,13 @@ Panel-wide shed controls. Published only when a BESS is commissioned.
 ## Lugs
 
 **Device type:** `energy.ebus.device.lugs`
-**Device IDs:** `<panel-serial>-lugs-up`, `<panel-serial>-lugs-dn`
+**Device IDs:** `<panel-serial>-lugs-up`, `<panel-serial>-lugs-dn` on MAIN 32; see [Devices](#devices) for other SPAN Panel models
 
-The upstream lugs measure power at the grid/utility connection point. The downstream lugs measure power at the sub-panel feed-through point. Not all panels have downstream lugs.
+The upstream lugs measure power at the grid/utility connection point. The downstream lugs measure power at the sub-panel feed-through point. Not all panels have downstream lugs. Starting with `r202645`, on other SPAN Panel models, a panel with no feedthrough lugs no longer publishes a downstream lugs device; on `r202639`, such a panel still publishes one.
 
 Both lugs devices publish the same `meter` property set, but only `active-power`, `imported-energy`, and `exported-energy` are specific to the lugs device you read them from. The `current-a` and `current-b` values are the panel's service-entrance measurement, republished unchanged on both devices.
 
-> **Deviation from the eBus specification.** The specification defines a `meter` node's `current-{a,b}` as the RMS current on the publishing device's own measured conductors. SPAN Panel publishes its service-entrance current on both lugs devices instead, so on `<panel-serial>-lugs-dn` these two properties do not describe the conductors that device represents.
+> **Deviation from the eBus specification.** The specification defines a `meter` node's `current-{a,b}` as the RMS current on the publishing device's own measured conductors. SPAN Panel publishes its service-entrance current on both lugs devices instead, so on the downstream lugs these two properties do not describe the conductors that device represents.
 
 ### `info`
 
@@ -239,7 +239,7 @@ Both lugs devices publish the same `meter` property set, but only `active-power`
 
 | Property | Type | Unit | Access | Description |
 |---|---|---|---|---|
-| `current-a` | float | A | read | Line 1 (leg A) RMS current measured at the panel's service entrance. Not measured per lugs device: the same panel-level value is published on both `<panel-serial>-lugs-up` and `<panel-serial>-lugs-dn`, so it does not describe feedthrough current on the downstream lugs. |
+| `current-a` | float | A | read | Line 1 (leg A) RMS current measured at the panel's service entrance. Not measured per lugs device: the same panel-level value is published on both lugs devices, so it does not describe feedthrough current on the downstream lugs. |
 | `current-b` | float | A | read | Line 2 (leg B) RMS current measured at the panel's service entrance. Published identically on both lugs devices, as for `current-a`. |
 | `active-power` | float | W | read | Active power through lugs. Unlike `current-a` and `current-b`, this is measured per lugs device. |
 | `imported-energy` | float | Wh | read | Cumulative energy imported |
@@ -247,7 +247,7 @@ Both lugs devices publish the same `meter` property set, but only `active-power`
 
 ### `connection`
 
-Panel-side wiring facts. The lugs device class declares both the upstream (`fed-by-*`) and downstream (`feeds-*`) sides. On MAIN 32, SPAN Panel populates only the upstream triplet, and only on `<panel-serial>-lugs-up`; the `feeds-*` triplet is declared and left unpublished on both lugs devices, and `<panel-serial>-lugs-dn` publishes no `connection` values at all. On other SPAN Panel models, `<panel-serial>-lugs-dn` can publish the `feeds-*` triplet and `feeds-role`, and `<panel-serial>-lugs-up` can publish `service-rating` and `overcurrent-protection`. Do not treat the absence of a `feeds-*` value on the downstream lugs as evidence that nothing is wired there.
+Panel-side wiring facts. The lugs device class declares both the upstream (`fed-by-*`) and downstream (`feeds-*`) sides. On MAIN 32, SPAN Panel populates only the upstream triplet, and only on `<panel-serial>-lugs-up`; the `feeds-*` triplet is declared and left unpublished on both lugs devices, and `<panel-serial>-lugs-dn` publishes no `connection` values at all. On other SPAN Panel models, the downstream lugs can publish the `feeds-*` triplet and `feeds-role`, and the upstream lugs can publish `service-rating` and `overcurrent-protection`. Do not treat the absence of a `feeds-*` value on the downstream lugs as evidence that nothing is wired there.
 
 | Property | Type | Unit | Access | Description |
 |---|---|---|---|---|
@@ -316,7 +316,7 @@ Each circuit breaker space is a separate child device. On SPAN Panel models othe
 
 ### `connection`
 
-Circuits publish the downstream (`feeds-*`) side only. The `connection` capability node itself is declared on **every** circuit device except a remote current transformer, so its presence carries no information: it is the `feeds-*` property values that are populated only when the circuit is dedicated to a specifically-commissioned downstream DER. Test for a value, not for the node, when deciding whether a circuit feeds a known device. (The eBus data model treats an absent `connection` node as "topology unknown"; SPAN Panel does not use that signal, so absence of a value is what carries the meaning here.)
+Of the two wiring sides, circuits publish only the downstream (`feeds-*`) side. The `connection` capability node itself is declared on **every** circuit device except, on `r202639`, a remote current transformer, so its presence carries no information: it is the `feeds-*` property values that are populated only when the circuit is dedicated to a specifically-commissioned downstream DER. Test for a value, not for the node, when deciding whether a circuit feeds a known device. (The eBus data model treats an absent `connection` node as "topology unknown"; SPAN Panel does not use that signal, so absence of a value is what carries the meaning here.)
 
 | Property | Type | Unit | Access | Description |
 |---|---|---|---|---|
@@ -324,13 +324,16 @@ Circuits publish the downstream (`feeds-*`) side only. The `connection` capabili
 | `feeds-device-type` | string | - | read | `$description.type` of the downstream device |
 | `feeds-device-status` | enum | - | read | Panel's view of link health: `OK`, `LOST`, `DEGRADED` |
 | `count` | integer | - | read | Number of physical units aggregated as the connected device. Published only by SPAN Panel models other than MAIN 32. |
+| `connection-point` | enum | - | read | `BRANCH` on a circuit the panel hosts, `MONITORED` on a remote current transformer, where it is the only `connection` property. Published only by SPAN Panel models other than MAIN 32, starting with `r202645`. |
+
+> **Deviation from the eBus specification.** `connection-point` is a SPAN Panel addition. The specification derives the connection-point class from `$description.type`.
 
 ---
 
 ## Battery Energy Storage System (BESS)
 
 **Device type:** `energy.ebus.device.bess`
-**Device ID:** `<panel-serial>-<bess-serial>` (proxied)
+**Device ID:** `<panel-serial>-<bess-serial>` (proxied); see [Devices](#devices) for a battery system with no serial number
 
 Present when a battery system (for example a Tesla Powerwall) is commissioned. A commissioned BESS is proxied by the panel, which also publishes an associated MID. The MID is published as a child of this BESS device, making it a grandchild of the panel, so it does not appear in the panel's own `children` array (see MID below).
 
@@ -369,9 +372,9 @@ Present when a battery system (for example a Tesla Powerwall) is commissioned. A
 ## Photovoltaic System (PV)
 
 **Device type:** `energy.ebus.device.pv` (MAIN 32 only)
-**Device ID:** `<panel-serial>-<pv-identifier>` (proxied)
+**Device ID:** `<panel-serial>-<pv-identifier>` (proxied); see [Devices](#devices) for a hybrid battery system's PV array
 
-Present when a solar PV system is commissioned.
+Present when a solar PV system is commissioned or, starting with `r202645`, when a hybrid battery system with a PV array has no separately commissioned inverter.
 
 ### `info`
 
@@ -427,11 +430,11 @@ MAIN 32 only.
 | Property | Type | Unit | Access | Format / Description |
 |---|---|---|---|---|
 | `max-charge-current` | integer | A | read | Installer-configured maximum charge current (breaker rating and J1772 derating) |
-| `user-max-charge-current` | integer | A | **SETTABLE** | User-configured charge-current ceiling. Accepted range is 6 A (the J1772 minimum charge rate) up to `max-charge-current`, and the panel publishes that range as this property's `$format`. A value outside the range is not rejected: it is silently clamped to the nearest bound. A payload that is not an integer is discarded, and the published value does not change. |
+| `user-max-charge-current` | integer | A | **SETTABLE** | User-configured charge-current ceiling. Accepted range is 6 A (the J1772 minimum charge rate) up to `max-charge-current`, and the panel publishes that range as this property's `$format`. Starting with `r202645`, when `max-charge-current` is below 6 A the range is that single value, and a value outside the range is ignored and the published value does not change; on `r202639`, a value outside the range is silently clamped to the nearest bound. A payload that is not an integer is discarded, and the published value does not change. |
 
-Because a clamped write is not reported back as an error, read the property after writing it to learn what was actually applied. Before the panel has learned the commissioned maximum (a brief window at startup), only the lower bound is enforced.
+An ignored or clamped write is not reported back as an error, so read the property after writing it to learn what was actually applied. Before the panel has learned the commissioned maximum (a brief window at startup), it publishes no `$format` and a value below the lower bound is raised to it.
 
-> **Deviation from the eBus specification.** The specification constrains the user ceiling to be less than or equal to the installer maximum and defines no lower bound. SPAN Panel additionally enforces the 6 A J1772 floor, and it satisfies both bounds by clamping rather than by rejecting the write.
+> **Deviation from the eBus specification.** The specification constrains the user ceiling to be less than or equal to the installer maximum and defines no lower bound. SPAN Panel additionally enforces the 6 A J1772 floor. Starting with `r202645`, it rejects a write outside the range; on `r202639`, it clamps the write to the nearest bound.
 
 ---
 
@@ -471,10 +474,12 @@ These properties accept `/set` commands:
 | Circuit | `switch` | `relay` | `OPEN`, `CLOSED` | Opens or closes a circuit relay (when `relay-controllable = true`) |
 | Circuit | `load-shed` | `priority` | `OFF_GRID`, `SOC_THRESHOLD`, `NEVER` | Changes when a circuit sheds load during off-grid operation |
 | Panel | `shed` | `asserted-islanding-state` | `ON_GRID`, `OFF_GRID` | Consumer override of the sensed islanding-state, accepted only during MID/BESS comm loss (`NONE` is panel-authored and cannot be set) |
-| EVSE | `config` | `user-max-charge-current` | integer (A), 6 to `max-charge-current` | Sets the user charge-current ceiling; out-of-range values are clamped to the nearest bound, and non-integer payloads are discarded |
+| EVSE | `config` | `user-max-charge-current` | integer (A), 6 to `max-charge-current` | Sets the user charge-current ceiling; starting with `r202645`, out-of-range values are ignored; on `r202639`, they are clamped to the nearest bound. Non-integer payloads are discarded |
 | EVSE | `switch` | `lock-state` | `UNLOCKED`, `LOCKED` | Locks or unlocks the SPAN Drive, on models other than MAIN 32 |
 
 All other properties are read-only.
+
+Send enum values with the exact spelling and letter case in the property's `$format`, and publish `/set` without the MQTT retain flag. Starting with `r202645`, the panel ignores a `/set` whose value is not valid for the property's datatype or `$format`, and a retained `/set` that the broker replays when the panel subscribes; the published value does not change.
 
 ### Write Topic Examples
 

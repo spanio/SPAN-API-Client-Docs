@@ -67,7 +67,7 @@ ebus/5/<circuit-uuid>/meter/<property>      was <circuit-uuid>
 ebus/5/<bess-id>/soc/<property>             was bess
 ```
 
-**Token convention for this guide:** `<panel>` is the panel's serial-number device ID (for example `nt-2143-c1akc`). `<panel>-lugs-up` and `<panel>-lugs-dn` are *separate* Homie devices whose IDs are derived from the panel serial by suffix. `<bess-id>`, `<pv-id>`, `<evse-id>`, and the MID device ID are also separate child devices; their ID forms are given in the Device ID Stability section near the end. Anywhere `<panel>-...` or `<...-id>` appears as a topic prefix, that is a distinct child-device topic tree.
+**Token convention for this guide:** `<panel>` is the panel's serial-number device ID (for example `ab-1234-c5d67`). `<panel>-lugs-up` and `<panel>-lugs-dn` are *separate* Homie devices whose IDs, on MAIN 32, are derived from the panel serial by suffix; see Device ID Stability for other SPAN Panel models. `<bess-id>`, `<pv-id>`, `<evse-id>`, and the MID device ID are also separate child devices; their ID forms are given in the Device ID Stability section near the end. Anywhere `<panel>-...` or `<...-id>` appears as a topic prefix, that is a distinct child-device topic tree.
 
 ### Discovering Child Devices
 
@@ -78,10 +78,10 @@ Previously, all nodes were listed in the panel's `$description`. Now, child devi
   "name": "SPAN Panel",
   "type": "energy.ebus.device.distribution-enclosure",
   "children": [
-    "nt-2143-c1akc-lugs-up",
-    "nt-2143-c1akc-lugs-dn",
-    "nt-2143-c1akc-tg121153003k7g",
-    "ac3dccda46a94b98878a227df6fed588",
+    "ab-1234-c5d67-lugs-up",
+    "ab-1234-c5d67-lugs-dn",
+    "ab-1234-c5d67-tg123456789abc",
+    "0f1e2d3c4b5a49788796a5b4c3d2e1f0",
     "..."
   ],
   "nodes": { "...": "panel capability nodes" }
@@ -94,8 +94,8 @@ Each child device has its own `$state` and `$description` topics. Every child's 
 {
   "type": "energy.ebus.device.circuit",
   "name": "Ovens",
-  "root": "nt-2143-c1akc",
-  "parent": "nt-2143-c1akc",
+  "root": "ab-1234-c5d67",
+  "parent": "ab-1234-c5d67",
   "nodes": { "...": "capability nodes" }
 }
 ```
@@ -106,21 +106,21 @@ A child device can itself be a parent. A commissioned energy storage system (BES
 {
   "type": "energy.ebus.device.bess",
   "name": "Energy Storage System",
-  "root": "nt-2143-c1akc",
-  "parent": "nt-2143-c1akc",
+  "root": "ab-1234-c5d67",
+  "parent": "ab-1234-c5d67",
   "children": [
-    "nt-2143-c1akc-tg121153003k7g-mid"
+    "ab-1234-c5d67-tg123456789abc-mid"
   ],
   "nodes": { "...": "capability nodes" }
 }
 ```
 
 ```
-ebus/5/ac3dccda46a94b98878a227df6fed588/$state
-ebus/5/ac3dccda46a94b98878a227df6fed588/$description
+ebus/5/0f1e2d3c4b5a49788796a5b4c3d2e1f0/$state
+ebus/5/0f1e2d3c4b5a49788796a5b4c3d2e1f0/$description
 ```
 
-**Important:** Identify child device classes by reading the `type` field in each child's `$description`, not by parsing device ID format or naming conventions. All device classes use the same discovery model: subscribe to the child's `$description` and read its `type`. Treat every device ID as opaque. This matters for proxied devices whose IDs embed a vendor serial or product identifier (for example a proxied BESS ID `<panel>-tg121153003k7g`): the ID cannot be reliably split on `-` to recover its components, so classification must come from `$description.type`.
+**Important:** Identify child device classes by reading the `type` field in each child's `$description`, not by parsing device ID format or naming conventions. All device classes use the same discovery model: subscribe to the child's `$description` and read its `type`. Treat every device ID as opaque. This matters for proxied devices whose IDs embed a vendor serial or product identifier (for example a proxied BESS ID `<panel>-tg123456789abc`): the ID cannot be reliably split on `-` to recover its components, so classification must come from `$description.type`.
 
 ---
 
@@ -197,7 +197,7 @@ The wiring relationship between a DER child and the panel is no longer published
 2. For each circuit and lugs child, read the `connection` capability. A downstream connection is described by `feeds-device-id` / `feeds-device-type` / `feeds-device-status`; an upstream connection (for example an upstream BESS feeding the panel through the main lugs) is described by `fed-by-device-id` / `fed-by-device-type` / `fed-by-device-status`.
 3. A consumer scan returns 0, 1, or N matches for any given DER class. The eBus data model scales to N DERs without per-class panel-level properties, and the 0/1/N scan is the forward-compatible way to consume DER children. Note that SPAN firmware r202633 proxies at most **one** BESS, one PV, and one EVSE, so a scan today returns at most one child per class; consumers should still be written to handle N.
 
-Absent properties mean "the publisher does not know" or "not applicable." Mixed-load circuits and unsurveyed circuits both look the same: no `connection/feeds-*` is published. Most residential branch circuits are in this state; only circuits dedicated to a specifically-commissioned DER carry connection records.
+Absent properties mean "the publisher does not know" or "not applicable." Mixed-load circuits and unsurveyed circuits both look the same: no `connection/feeds-*` is published. Most residential branch circuits are in this state; only circuits dedicated to a specifically-commissioned DER publish `feeds-*` values.
 
 **Connection records are best-effort.** They are populated only when the panel resolves a commissioned DER to a concrete circuit or lugs. A DER can be commissioned and published as a child while no circuit or lugs record references it (an unresolved feed, or an upstream-of-panel arrangement). For such a DER, `relative-position` and the panel-side link-health signal are not derivable; treat the absence of any referencing `connection` record as "position unknown", not as a specific topology. Likewise, absence of `fed-by-device-id` on the upstream lugs is ambiguous between "the utility feeds this" and "the upstream device is unknown" (the utility is not modeled as an eBus device); do not read it as a positive "utility" assertion.
 
@@ -256,7 +256,7 @@ Lugs become child devices with `info`, `meter`, and `connection` capabilities.
 
 ### Circuits to Child Devices
 
-Each circuit becomes its own device. Properties are split into `info`, `switch`, `breaker`, `meter`, `load-shed`, `pcs`, and `connection` capabilities. `<circuit>` below is the circuit UUID (for example `ac3dccda46a94b98878a227df6fed588`), which was a node ID under the panel in the flat schema and is now the child device ID.
+Each circuit becomes its own device. Properties are split into `info`, `switch`, `breaker`, `meter`, `load-shed`, `pcs`, and `connection` capabilities. `<circuit>` below is the circuit UUID (for example `0f1e2d3c4b5a49788796a5b4c3d2e1f0`), which was a node ID under the panel in the flat schema and is now the child device ID.
 
 | Flat Topic | v1.0 Topic | Notes |
 |---|---|---|
@@ -401,7 +401,7 @@ The EVSE node becomes a child device with `info`, `switch`, `status`, `meter`, a
 | `<panel>/evse/status` | `<evse-id>/status/status` | Moved to the `status` capability; enum `AVAILABLE`, `PREPARING`, `CHARGING`, `UNAVAILABLE` |
 | `<panel>/evse/advertised-current` | `<evse-id>/meter/advertised-current` | Float, A |
 | `<panel>/evse/max-charge-current` | `<evse-id>/config/max-charge-current` | New `config` capability. Installer-configured maximum charge current (breaker rating and J1772 derating). Read-only. |
-| `<panel>/evse/user-max-charge-current` | `<evse-id>/config/user-max-charge-current` | New `config` capability. User-configured maximum charge current ceiling, settable in the range 6 A up to `max-charge-current`; out-of-range values are clamped rather than rejected. |
+| `<panel>/evse/user-max-charge-current` | `<evse-id>/config/user-max-charge-current` | New `config` capability. User-configured maximum charge current ceiling, settable in the range 6 A up to `max-charge-current`; starting with `r202645`, out-of-range values are ignored; on `r202639`, they are clamped to the nearest bound. |
 
 ### PCS (Power Control System) to Panel Capability
 
@@ -515,8 +515,10 @@ The complete set of settable properties in v1.0:
 | Circuit | `switch` | `relay` | `ebus/5/<circuit-id>/switch/relay/set` | `$settable = true` only when `switch/relay-controllable = true` |
 | Circuit | `load-shed` | `priority` | `ebus/5/<circuit-id>/load-shed/priority/set` | Write `OFF_GRID`, `SOC_THRESHOLD`, or `NEVER`; a write of `UNKNOWN` is silently ignored. `$settable` is `false` on a circuit commissioned as never-backup |
 | Panel | `shed` | `asserted-islanding-state` | `ebus/5/<panel>/shed/asserted-islanding-state/set` | Write `ON_GRID` or `OFF_GRID` only, and only during MID or BESS comm loss; `NONE` is panel-authored; see Shed Controls |
-| EVSE | `config` | `user-max-charge-current` | `ebus/5/<evse-id>/config/user-max-charge-current/set` | Integer amps, from 6 (the J1772 minimum charge rate) up to `max-charge-current`. Out-of-range values are clamped to the nearest bound rather than rejected, and a non-integer payload is discarded |
+| EVSE | `config` | `user-max-charge-current` | `ebus/5/<evse-id>/config/user-max-charge-current/set` | Integer amps, from 6 (the J1772 minimum charge rate) up to `max-charge-current`. Starting with `r202645`, an out-of-range value is ignored; on `r202639`, it is clamped to the nearest bound. A non-integer payload is discarded |
 | EVSE | `switch` | `lock-state` | `ebus/5/<evse-id>/switch/lock-state/set` | Write `UNLOCKED` or `LOCKED`. Settable on models other than MAIN 32 |
+
+Starting with `r202645`, a `/set` value must match the property's `$format` exactly: an enum value carries the spelling and letter case in `$format`, and an integer falls within its range. The panel drops any other value and the published property does not change, which is how a consumer detects the rejection. Publish `/set` without the MQTT retain flag, because the panel ignores a retained `/set` that the broker replays when it subscribes.
 
 Everything else is read-only, including `<circuit>/info/name` (there is no circuit rename over eBus) and `<mid-id>/grid/grid-forming-entity` (it reflects physical electrical reality, not a user preference).
 
@@ -542,7 +544,7 @@ Do not identify device classes by parsing device ID format. Device IDs are opaqu
 - Scan the circuit and lugs children for any with `connection/feeds-device-id == <der-id>`: the matching device (a circuit or the downstream lugs) is what feeds the DER.
 - Scan for any with `connection/fed-by-device-id == <der-id>`: the matching device (typically the upstream lugs when the DER is wired upstream) is fed by the DER.
 
-The MID does not publish a `connection` record; connection lives on circuits and lugs only. Mixed-load and unsurveyed circuits have no `connection` records; the absence is the signal that no specific commissioned downstream device is known.
+The MID does not publish a `connection` record; connection lives on circuits and lugs only. Mixed-load and unsurveyed circuits have no `feeds-*` values; the absence is the signal that no specific commissioned downstream device is known.
 
 ---
 
@@ -552,9 +554,10 @@ Capability types (for example `energy.ebus.capability.meter`) define a **semanti
 
 The `connection` capability is published on **circuits and lugs only**. Its property vocabulary is shared, but the published subset depends on the connection point:
 
-- A **circuit** publishes the downstream side only: `feeds-device-id`, `feeds-device-type`, and `feeds-device-status`.
+- Of the two wiring sides, a **circuit** publishes only the downstream side: `feeds-device-id`, `feeds-device-type`, and `feeds-device-status`.
 - A **lugs** device declares both sides. On MAIN 32, SPAN Panel populates only the upstream side: `fed-by-device-id`, `fed-by-device-type`, and `fed-by-device-status`, and the downstream `feeds-*` triplet is declared and left unpublished. On other SPAN Panel models, downstream lugs can publish the `feeds-*` triplet and `feeds-role`.
 - `count` is declared on both device classes and published only by SPAN Panel models other than MAIN 32.
+- `connection-point` is declared and published on circuits by SPAN Panel models other than MAIN 32, starting with `r202645`. On a remote current transformer it is the only `connection` property.
 
 The full property vocabulary:
 
@@ -567,10 +570,11 @@ The full property vocabulary:
 | `fed-by-device-type` | string | `$description.type` of the upstream-connected device. |
 | `fed-by-device-status` | enum | Panel's view of communication-link health to the upstream device: `OK`, `LOST`, `DEGRADED`. |
 | `count` | integer | When the connected node aggregates multiple physical units (for example 4 microinverters reported as one PV device, or several battery packs reported as one BESS), how many. Not settable. Published only by SPAN Panel models other than MAIN 32. |
+| `connection-point` | enum | `BRANCH` on a circuit the panel hosts, `MONITORED` on a remote current transformer. Not settable. Published only by SPAN Panel models other than MAIN 32, starting with `r202645`. |
 
 On MAIN 32, SPAN Panel publishes `feeds-device-status` and `fed-by-device-status` as `OK` or `LOST` only: a `DEGRADED` or `UNKNOWN` battery `status/communication-state` appears as `LOST`. The status can be absent at startup, or before the panel identifies the circuit or lugs that connect to the battery, while `shed/asserted-islanding-state` writes are still accepted. On other SPAN Panel models, for a battery feed, the status mirrors the battery's `status/communication-state` as `OK`, `DEGRADED`, or `LOST`, and is absent while `communication-state` is `UNKNOWN`.
 
-The publishing device's `$description.type` (`energy.ebus.device.circuit` versus `energy.ebus.device.lugs`) carries the connection-point class (feeder circuit versus feedthrough or main lugs), so no separate enum is needed on the connection record itself.
+The publishing device's `$description.type` (`energy.ebus.device.circuit` versus `energy.ebus.device.lugs`) carries the connection-point class (feeder circuit versus feedthrough or main lugs). Starting with `r202645`, SPAN Panel models other than MAIN 32 also publish `connection-point` on circuits, which separates a circuit the panel hosts (`BRANCH`) from a remote current transformer (`MONITORED`).
 
 Worked example: a circuit feeds an Enphase microinverter array commissioned as a single PV device with ID `<panel>-iq7plus-72-x-us`. The circuit publishes `connection/feeds-device-id = "<panel>-iq7plus-72-x-us"` and `connection/feeds-device-type = "energy.ebus.device.pv"`. The four aggregated microinverters are what `count` is intended to report, but MAIN 32 does not publish `count`, so a consumer cannot distinguish an aggregated PV child from a single one by that property. A circuit feeding a single Tesla Powerwall publishes the same two properties.
 
@@ -599,6 +603,10 @@ Device state semantics follow the [Homie 5 Specification](https://homieiot.githu
 - Panel `lost` means everything is unavailable.
 - A child in the `children` array that is not yet publishing `$state` does not yet exist (per the Homie spec, a device exists once a valid value is set in `$state`).
 
+**Shutdown ordering.** Starting with `r202645`, a clean shutdown of SPAN API publishes `$state` `disconnected` on every device, child devices first and the panel device last. On `r202639` only the panel device published `disconnected`, and child devices stayed `ready`.
+
+**Startup ordering.** Starting with `r202645`, a device publishes `ready` after its values and its `$description`, and a child device joins its parent's `children` array after its first `ready`. Earlier releases could publish `ready` first, so a consumer that read a value or `$description` on the `ready` transition could find it not yet published.
+
 **`$description` mutability:** a device's `$description` may only change when its `$state` is `init`, `disconnected`, or `lost`. Consumers can cache `$description` while a device is `ready`.
 
 **Observing a commissioning change.** The retired `never-backup` and `always-on` flags are expressed structurally via the `$settable` attribute on `load-shed/priority` and `switch/relay-controllable`, both of which live in the circuit's `$description`. When an installer reconfigures an **already-published** circuit at runtime and this changes settability, only that circuit is affected: the circuit **child device** cycles its own `$state` (`init` to `ready`) and republishes its `$description` at the end of the transition, while the panel-root `$state` and `$description` are unchanged (the `children` array is identical). A consumer that caches `$description` while `ready` therefore re-reads that child's `$description` on its next `ready` transition and observes the new `$settable`, per the standard Homie mutability rule. No `$description` mutation occurs silently while `ready`, and no polling is required. (First-time commissioning of a **new** child device at runtime is the separate case where the root's `$description.children` grows and the root cycles `$state`; see Device Lifecycle and State Management.)
@@ -625,15 +633,31 @@ The startup cost is a burst of retained messages, not a per-child round trip.
 | Device Class | ID Pattern | Stable across reboot? | Stable across firmware upgrade? | Stable across factory reset / recommissioning? |
 |---|---|---|---|---|
 | Panel | `<panel-serial>` | Yes | Yes | Yes (hardware serial) |
-| Lugs | `<panel-serial>-lugs-{up,dn}` | Yes | Yes | Yes (derived from panel serial) |
+| Lugs | `<panel-serial>-lugs-{up,dn}` on MAIN 32, and on other SPAN Panel models on `r202639`; an opaque ID on other SPAN Panel models starting with `r202645` | Yes | Yes on MAIN 32; on other SPAN Panel models, the ID changes at the upgrade to `r202645` | Yes on MAIN 32; on other SPAN Panel models, read the ID from the panel's `children` after a factory reset or recommissioning |
 | MID (BESS-integrated) | `<bess-id>-mid` | Yes | Yes | Yes (derived from the BESS device ID; changes only if the BESS serial changes) |
 | MID (panel-integrated) | `<panel-serial>-mid` | Yes | Yes | Yes (derived from panel serial) |
-| Circuit | `<circuit-uuid>` on MAIN 32; an opaque ID on other SPAN Panel models | Yes | Yes | TBD |
-| BESS (proxied) | `<proxier-id>-<bess-serial>` | Yes | Yes | Yes (both components stable) |
-| PV (proxied) | `<proxier-id>-<pv-identifier>` | Yes | Yes | Yes (both components stable) |
+| Circuit | `<circuit-uuid>` on MAIN 32; an opaque ID on other SPAN Panel models | Yes | Yes on MAIN 32; on other SPAN Panel models, the ID changes at the upgrade to `r202645` | On MAIN 32, yes unless the circuit record is recreated: the ID is assigned when the circuit is commissioned and is never reassigned, so clearing the panel does not change it, and re-running circuit setup gives each circuit it recreates a new ID. On other SPAN Panel models, no: a factory reset renumbers circuits, so a given ID generally names a different circuit afterwards. Adding or removing a circuit without a reset leaves the remaining IDs unchanged. Re-read the panel's `children` and re-match on `info/spaces`, disambiguating a shared value with `info/name` |
+| Remote current transformer (other SPAN Panel models) | An opaque ID; a circuit-typed child whose `connection/connection-point` is `MONITORED` | Yes | The ID changes at the upgrade to `r202645`, and the number it ends with is the `<n>` of its `remote-ct-<n>` ID | Read the ID from the panel's `children` after a factory reset or recommissioning |
+| BESS (proxied) | `<proxier-id>-<bess-serial>`; see below for a BESS with no serial number | Yes, except that on MAIN 32 starting with `r202645`, a serial number added to a BESS that had none changes the ID when SPAN API next restarts | Yes | Yes (both components stable), with the same exception |
+| PV (proxied) | `<proxier-id>-<pv-identifier>`; see below for the PV array of a hybrid BESS | Yes | Yes | Yes (both components stable), except that on MAIN 32 starting with `r202645`, commissioning an inverter replaces a hybrid BESS's PV device |
 | EVSE (proxied) | `<proxier-id>-<evse-identifier>` | Yes | Yes | Yes (both components stable) |
 
-Proxied-device IDs take the form `<proxier-id>-<proxied-identifier>`, where the proxier is the panel and the identifier is derived from the DER (its serial for a BESS, a product or model identifier for a PV whose serial is unavailable). The identifier is normalized to lowercase in the published ID (for example a Tesla serial `TG121153003K7G` appears as `...-tg121153003k7g`). Because vendor serials can contain hyphens, do not split a device ID on `-` to recover its components; treat the whole ID as opaque and classify by `$description.type`.
+Proxied-device IDs take the form `<proxier-id>-<proxied-identifier>`, where the proxier is the panel and the identifier is derived from the DER (its serial for a BESS, a product or model identifier for a PV whose serial is unavailable). Starting with `r202645`, on MAIN 32, a BESS commissioned with no serial number takes its identifier from the serial on its scanned label, or has the ID `<proxier-id>-bess` when the label has none, and the ID changes when SPAN API next restarts if a serial is added later. Starting with `r202645`, on MAIN 32, the PV array of a hybrid BESS with no separately commissioned inverter has the ID `<proxier-id>-<model>-hybrid`; commissioning an inverter replaces that device with the inverter's `pv` device. The identifier is normalized to lowercase in the published ID (for example a Tesla serial `TG123456789ABC` appears as `...-tg123456789abc`). Because vendor serials can contain hyphens, do not split a device ID on `-` to recover its components; treat the whole ID as opaque and classify by `$description.type`.
+
+### Re-keying Device IDs at the `r202645` Upgrade
+
+On SPAN Panel models other than MAIN 32, a device ID stored under `r202639` stops matching when the panel upgrades to `r202645`. A consumer that keys its own records by device ID, such as an integration that builds entity identifiers from it, re-keys those records once from the panel's published data:
+
+1. Read the panel's `$description.children` and each child's `$description`.
+2. Identify each child by its `$description` `type`. A circuit and a remote current transformer are both `energy.ebus.device.circuit`: `connection/connection-point` is `BRANCH` on a circuit the panel hosts and `MONITORED` on a remote current transformer, which also declares no `info/spaces`.
+3. Match a circuit on `info/spaces`, the panel positions its breaker occupies, using `info/name` to disambiguate a shared value. Both properties are published on a circuit the panel hosts, on both releases.
+4. Match a remote current transformer on the number its new ID ends with, which is the `<n>` of its `remote-ct-<n>` ID on `r202639`; it publishes neither `info/spaces` nor `info/name`. The same correspondence holds for a circuit, whose new ID ends with the `<n>` of its `circuit-<n>` ID, and cross-checks the match from step 3.
+5. Match the upstream lugs device on `info/direction` `UPSTREAM`. A stored `<panel-serial>-lugs-dn` may have no counterpart, because starting with `r202645` a panel with no feedthrough lugs publishes no downstream lugs device.
+6. Re-key stored values as well as stored keys: `meter/shared-with-device-ids` and `switch/shared-with-device-ids` hold device IDs and change with them.
+
+The correspondence in step 4 applies to this upgrade on a panel that is not recommissioned in the same window. A device ID stays opaque: do not parse one at runtime, and do not keep the correspondence as a rule.
+
+**Limits.** `info/name` is user-editable and can change during the upgrade window, and neither `info/name` nor `info/spaces` is unique within a panel, so match on the pair and treat an unmatched circuit as a new device rather than forcing a match. A breaker an installer moves appears as a new circuit, with a new `info/spaces` and a new ID. A panel recommissioned during the window matches nothing: re-read its topology and re-key from it.
 
 ---
 
@@ -678,6 +702,8 @@ The data-model version follows [semver](https://semver.org/) semantics. Consumer
 | Redefining the semantics of an existing property | **major** |
 
 In summary: **major** = breaking change for publishers or consumers; **minor** = backward-compatible additive change; **patch** = editorial only.
+
+As an exception to this table, `r202645` stays at data model version `1.0` while making the changes in its [CHANGELOG entry](../../CHANGELOG.md#release-202645), including those marked BREAKING. On other SPAN Panel models it adds `connection/connection-point`; `deviceClassesSchemaHash` changes on those models, so use it as the schema cache key.
 
 ### Unknown enum-value handling for vendor-extended enums
 

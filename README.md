@@ -242,7 +242,7 @@ The panel publishes these child device classes:
 | `pv` | Photovoltaic / solar system |
 | `evse` | EV charger (SPAN Drive®) |
 
-Lugs and circuit are the panel's native child devices and are always present. The `bess`, `mid`, `pv`, and `evse` child devices appear based on commissioning and are **proxied**: the panel publishes their Homie representation on their behalf, from internal data sources, until the underlying device represents itself on eBus. The `pv` device is published on MAIN 32 only. See the [MQTT API Capabilities](docs/public/mqtt-api-overview.md) and [MQTT Topic Reference](docs/public/mqtt-topic-reference.md) for the full capability and property inventory.
+Lugs and circuit are the panel's native child devices. Starting with `r202645`, on other SPAN Panel models, a panel publishes a downstream lugs device only when it has feedthrough lugs. The `bess`, `mid`, `pv`, and `evse` child devices appear based on commissioning and are **proxied**: the panel publishes their Homie representation on their behalf, from internal data sources, until the underlying device represents itself on eBus. The `pv` device is published on MAIN 32 only. See the [MQTT API Capabilities](docs/public/mqtt-api-overview.md) and [MQTT Topic Reference](docs/public/mqtt-topic-reference.md) for the full capability and property inventory.
 
 ##### [SPAN Panel Properties](#span-panel-properties)
 
@@ -395,7 +395,7 @@ $ curl http://span-ab-1234-c5d67.local/api/v2/homie/schema | jq
 | `deviceClasses` | object | Schema organized by device class and capability |
 | `deviceClassesSchemaHash` | string | SHA-256 hash of canonicalized `deviceClasses` object (first 16 hex chars) |
 
-The `deviceClassesSchemaHash` enables clients to detect schema changes without comparing the full `deviceClasses` object. The schema may remain unchanged across multiple firmware releases. SPAN Panels of different models can return different `deviceClasses` under the same `dataModelVersion`, so use `deviceClassesSchemaHash`, not `dataModelVersion`, as the cache key.
+The `deviceClassesSchemaHash` enables clients to detect schema changes without comparing the full `deviceClasses` object. The schema may remain unchanged across multiple firmware releases. SPAN Panels of different models can return different `deviceClasses` under the same `dataModelVersion`, so use `deviceClassesSchemaHash`, not `dataModelVersion`, as the cache key. A firmware release can also change `deviceClasses` while holding `dataModelVersion` at its current value: `r202645` stays at `1.0` while adding `connection/connection-point` on other SPAN Panel models, as an exception to the [`data-model-version` increment policy](docs/public/ebus-schema-migration-guide.md#data-model-version-increment-policy).
 
 ##### [Schema Scope](#schema-scope)
 
@@ -599,20 +599,20 @@ $ span-mqtt-sub -C 1 -t '@s/$state' -v
 ebus/5/ab-1234-c5d67/$state ready
 ```
 
-To obtain the `$description` attribute (which provides the schema description for this SPAN Panel) and format it for easier reading using the [`jq`](https://jqlang.org) utility:
+To obtain the `$description` attribute (which provides the schema description for this SPAN Panel) and format it for easier reading using the [`jq`](https://jqlang.org) utility, shown here for a MAIN 32 panel (starting with `r202645`, `version` is a hash of the document's contents: treat it as an opaque integer, compare it only for equality, and do not read it as a timestamp):
 
 ```shell
 $ span-mqtt-sub -C 1 -t '@s/$description' | jq
 
 {
   "homie": "5.0",
-  "version": 1766683742148,
+  "version": 1234567890123456,
   "type": "energy.ebus.device.distribution-enclosure",
   "name": "SPAN Panel eBus Adapter",
   "children": [
     "ab-1234-c5d67-lugs-up",
     "ab-1234-c5d67-lugs-dn",
-    "ac3dccda46a94b98878a227df6fed588"
+    "0f1e2d3c4b5a49788796a5b4c3d2e1f0"
   ],
   "nodes": {
     "info": {
@@ -853,7 +853,7 @@ For homeowners that provide and support a DNS server on the home LAN, and have c
 
 A client **MAY** download the SPAN Panel CA-certificate, and thereafter connect to the SPAN Panel MQTT broker and/or HTTP server via TLS, and use the CA-certificate for TLS verification.
 
-SPAN Panel maintains its server-certificate, renewing it prior to expiration, and regenerating the certificate whenever any of its network interfaces is assigned a new/different IP address.  Homeowners are encouraged to configure the [DHCP](https://en.wikipedia.org/wiki/Dynamic_Host_Configuration_Protocol) server with static IP address assignments for the panel’s network interface MAC addresses, in order to minimize server-certificate regeneration.
+SPAN Panel maintains its server-certificate, renewing it prior to expiration, and regenerating the certificate whenever any of its network interfaces is assigned a new/different IP address.  Starting with `r202645`, a new IPv4 address on the Ethernet or Wi-Fi interface is added to the certificate within about 30 seconds, or within 10 minutes when another address change was applied just before it; earlier releases could take up to an hour.  An address the panel no longer has stays in the certificate until the next regeneration.  Each regeneration restarts the MQTT broker, so MQTT clients reconnect, while the REST API stays available, because starting with `r202645` the panel reloads its HTTPS server instead of restarting it.  Homeowners are encouraged to configure the [DHCP](https://en.wikipedia.org/wiki/Dynamic_Host_Configuration_Protocol) server with static IP address assignments for the panel’s network interface MAC addresses, in order to minimize server-certificate regeneration.
 
 JavaScript applications (especially when browser-based) typically lack the ability to use the MQTT protocol natively, and access MQTT brokers via Websockets, so the SPAN Panel MQTT broker provides both the MQTT and Websocket protocols (as do many other MQTT brokers).
 

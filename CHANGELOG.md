@@ -6,6 +6,35 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 SPAN API versions are tied to SPAN Panel firmware releases using the format `rYYYYWW`.
 
+## Release 202645
+
+### Added
+
+- Homie/MQTT: On other SPAN Panel models, circuits add read-only `connection/connection-point`: `BRANCH` on a circuit the panel hosts and `MONITORED` on a remote current transformer. A remote current transformer now has a `connection` capability that holds only this property, alongside its `meter` capability.
+
+### Changed
+
+- **Homie/MQTT (BREAKING): On other SPAN Panel models, circuit, remote current transformer, and lugs device IDs change.** `circuit-<n>`, `remote-ct-<n>`, `<panel-serial>-lugs-up`, and `<panel-serial>-lugs-dn` are replaced by IDs that begin with the panel serial number and are unique across panels. `$description` `name`, `meter/shared-with-device-ids`, and `switch/shared-with-device-ids` carry the new IDs. A device ID stored under `r202639` stops matching at the upgrade: read IDs from the panel's `children`, treat them as opaque, and identify a device by its `$description` `type` and, for lugs, `info/direction`. To re-key records stored under `r202639`, see [Re-keying Device IDs at the `r202645` Upgrade](docs/public/ebus-schema-migration-guide.md#re-keying-device-ids-at-the-r202645-upgrade). BESS, MID, and EVSE device IDs stay the same.
+- **Homie/MQTT (BREAKING): On other SPAN Panel models, a panel with no feedthrough lugs no longer publishes a downstream lugs device.**
+- **Homie/MQTT (BREAKING): A `/set` on an enum property must match the value in `$format` exactly, including case; any other value is dropped.** This changes `shed/asserted-islanding-state` on every model, and circuit `switch/relay`, circuit `load-shed/priority`, and EVSE `switch/lock-state` on other SPAN Panel models.
+- **Homie/MQTT (BREAKING): A `/set` on EVSE `config/user-max-charge-current` outside its `$format` range is dropped and the value stays the same.** Previously the panel clamped it to the nearest bound. The range is 6 A to `config/max-charge-current`, or the single value `config/max-charge-current` when that is below 6 A. Until `config/max-charge-current` is known, the property has no `$format` and a value below 6 A is raised to 6 A.
+- Homie/MQTT: The panel ignores a retained `/set` message that the broker replays when the panel subscribes. Publish `/set` messages non-retained.
+- Homie/MQTT: `$description` `version` is now a hash of the document's contents. It stays the same while the document is unchanged, including across reconnects, and changes when the document changes. Compare it for equality only, because the values are not ordered by time.
+- Homie/MQTT: On a clean shutdown of SPAN API, every device publishes `$state` `disconnected`, child devices first and the panel device last. Previously only the panel device did, and child devices stayed `ready`.
+- REST: On other SPAN Panel models, `GET /api/v2/homie/schema` returns a new `deviceClassesSchemaHash` under the same `dataModelVersion` (`1.0`). The published [`specs/r202645/homie-schema.json`](specs/r202645/homie-schema.json) adds `connection/connection-point`.
+- TLS: A new IPv4 address on the panel's Ethernet or Wi-Fi interface is added to the server certificate within about 30 seconds, or within 10 minutes when another address change was applied just before it. Previously this could take up to an hour. An address the panel no longer has stays in the certificate until the next regeneration. Each regeneration restarts the MQTT broker, so MQTT clients reconnect.
+- Networking: When a panel's Ethernet connection reaches the internet over IPv4 but fails over IPv6 for about three minutes, the panel stops using global IPv6 on Ethernet. It tries IPv6 again after four hours, when the Ethernet link reconnects, or after a reboot. Ethernet reconnects briefly at each change and the panel's Ethernet IPv6 addresses change, so clients connected over Ethernet must reconnect using the panel's host name or IPv4 address.
+
+### Fixed
+
+- Homie/MQTT: At startup, a device reports `ready` after its values and `$description`, and a child device joins its parent's `children` after its first `ready`. Previously `ready` could come first. On other SPAN Panel models, the panel device goes through fewer `init` to `ready` cycles at startup.
+- Homie/MQTT: After the panel reconnects to its MQTT broker, retained topics keep their newest values. Previously an older value could overwrite the value republished on reconnect.
+- Homie/MQTT: On MAIN 32 panels, a battery system commissioned without a serial number now publishes its `bess` device and MID, and references to it (`connection/feeds-device-id`, `connection/fed-by-device-id`, `grid/grid-forming-entity`) name that device. Its device ID uses the serial number on its scanned label, or `<panel-serial>-bess` when the label has none. A serial number added later changes the device ID the next time SPAN API starts.
+- Homie/MQTT: On MAIN 32 panels, a hybrid battery system with a DC solar array and no separately commissioned solar inverter now publishes a `pv` device with the ID `<panel-serial>-<model>-hybrid`. Commissioning a solar inverter replaces it with that inverter's `pv` device.
+- Homie/MQTT: On other SPAN Panel models, a circuit's `info/name`, `breaker/rating`, `info/tags`, `info/locations`, and `info/dedicated` update when they change. Previously they could keep their old values until SPAN API restarted.
+- Homie/MQTT: On other SPAN Panel models, the device for a remote current transformer is removed when the panel stops reporting it, and returns if the panel reports it again.
+- TLS: The REST API stays available when the panel's server certificate changes, because the panel reloads its HTTPS server instead of restarting it.
+
 ## Release 202639
 
 ### Added

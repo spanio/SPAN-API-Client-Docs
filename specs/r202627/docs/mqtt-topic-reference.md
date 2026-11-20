@@ -26,7 +26,7 @@ ebus/5/<device-id>/<node-id>/<property-id>         # Property value (READ)
 ebus/5/<device-id>/<node-id>/<property-id>/set     # Property command (WRITE, settable only)
 ```
 
-- `<device-id>` — panel serial number (e.g., `nt-2143-c1akc`)
+- `<device-id>` — panel serial number (e.g., `ab-1234-c5d67`)
 - `<node-id>` — identifies the node: `core`, `lugs-upstream`, `lugs-downstream`,
   `power-flows`, `pcs`, `bess`, `pv`, `evse`, or a circuit UUID
 - `<property-id>` — property name within the node
@@ -92,7 +92,7 @@ panels have downstream lugs.
 ### Circuit
 
 **Node type:** `energy.ebus.device.circuit`
-**Node ID:** circuit UUID (e.g., `ac3dccda46a94b98878a227df6fed588`)
+**Node ID:** circuit UUID (e.g., `0f1e2d3c4b5a49788796a5b4c3d2e1f0`)
 
 Each circuit breaker space in the panel is represented as a separate node.
 

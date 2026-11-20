@@ -103,3 +103,9 @@ Starting with firmware release r202615, SPAN Panel automatically detects when `e
 Connect SPAN Panel to your home LAN via only **one** client interface -- preferably `eth0` (hardwired Ethernet) for reliability. If both interfaces must be active, they should be on different subnets. While the r202615 mitigation prevents mDNS collisions, using a single client interface remains the simplest and most reliable configuration.
 
 If your panel is on firmware prior to r202615 and has both `eth0` and `wlan0` connected to the same subnet, contact SPAN Support to request that the Wi-Fi `wlan0` interface be unconfigured, or update to the latest firmware.
+
+## IPv6 on Ethernet
+
+Starting with firmware release r202645, SPAN Panel stops using global IPv6 on `eth0` when its Ethernet connection reaches the Internet over IPv4 but fails to reach it over IPv6 for about three minutes. The panel tries IPv6 again after four hours, when the Ethernet link reconnects, or after a reboot.
+
+The Ethernet connection reconnects briefly at each of those transitions, and the panel's Ethernet IPv6 addresses change with it. A client connected to SPAN Panel over Ethernet must reconnect, using the panel's host name or its IPv4 address.

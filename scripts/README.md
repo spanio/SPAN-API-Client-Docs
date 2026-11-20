@@ -278,7 +278,11 @@ export SPAN_CA_CERT_DIR=/path/to/ca-certs
    span-mqtt-sub -C 1 -t '@s/$state'
 
    # Monitor grid power in real time (upstream lugs; positive = importing)
+   # On MAIN 32:
    span-mqtt-sub -t '@s-lugs-up/meter/active-power' -v
+   # On any model, find the device whose info/direction is UPSTREAM, then use its ID:
+   span-mqtt-sub -t 'ebus/5/+/info/direction' -v
+   span-mqtt-sub -t 'ebus/5/<upstream-lugs-device-id>/meter/active-power' -v
 
    # List API clients
    span-curl /api/v2/auth/clients

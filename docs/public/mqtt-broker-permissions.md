@@ -33,7 +33,7 @@ For example:
 - `ebus/5/<evse-id>/config/user-max-charge-current/set`: set the SPAN Drive charge-current ceiling
 - `ebus/5/<evse-id>/switch/lock-state/set`: lock or unlock the SPAN Drive, on models other than MAIN 32
 
-These are the only topics through which clients can control device behavior. The device processes the `/set` command and publishes the resulting state change on the corresponding property topic. (Only settable properties respond; the settable set is listed in the [MQTT Topic Reference](mqtt-topic-reference.md).)
+These are the only topics through which clients can control device behavior. The device processes the `/set` command and publishes the resulting state change on the corresponding property topic. (Only settable properties respond; the settable set is listed in the [MQTT Topic Reference](mqtt-topic-reference.md).) Publish `/set` without the MQTT retain flag: starting with `r202645`, the device ignores a retained `/set` that the broker replays when the device subscribes, and ignores a `/set` whose value does not match the property's datatype or `$format`, including an enum value whose letter case differs from `$format`.
 
 ### SPAN Device State Topics (Protected)
 
